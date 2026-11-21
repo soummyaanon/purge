@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -16,8 +16,14 @@ function code(script: string): string {
   return script.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n')
 }
 
+// zsh's compinit dump makes each of these sizeable; clean up after the file.
+const made: string[] = []
+after(() => Promise.all(made.map((d) => fs.rm(d, { recursive: true, force: true }))))
+
 async function tmp(): Promise<string> {
-  return fs.mkdtemp(path.join(os.tmpdir(), 'purge-comp-'))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'purge-comp-'))
+  made.push(dir)
+  return dir
 }
 
 for (const shell of SHELLS) {

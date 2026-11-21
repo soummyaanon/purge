@@ -1,12 +1,18 @@
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { diskUsage, diskUsageBytes } from '../../src/util/du.ts'
 
+// Some fixtures are multi-MB; leaving them in the OS temp dir piles up fast.
+const made: string[] = []
+after(() => Promise.all(made.map((d) => fs.rm(d, { recursive: true, force: true }))))
+
 async function fixture(): Promise<string> {
-  return await fs.mkdtemp(path.join(os.tmpdir(), 'purge-du-'))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'purge-du-'))
+  made.push(dir)
+  return dir
 }
 
 test('measures allocated blocks, not logical size', async () => {
