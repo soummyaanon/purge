@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { buildPlist, plistPath } from '../src/schedule/launchd.ts'
 
 const run = promisify(execFile)
 const CLI = path.resolve(import.meta.dirname, '..', 'src', 'cli.ts')
@@ -189,4 +190,26 @@ test('--help keeps the schedule command and its description clearly apart, check
   const block = stdout.slice(stdout.indexOf('COMMANDS'), stdout.indexOf('\n\n', stdout.indexOf('COMMANDS')))
   const cols = block.split('\n').slice(1).map((l) => l.match(/^( {2}\S.*?\S {2,})\S/)?.[1]?.length).filter((n) => n !== undefined)
   assert.equal(new Set(cols).size, 1, `descriptions are misaligned:\n${block}`)
+})
+
+// Only bare `purge schedule` (status) is exercised through the CLI: it reads
+// the plist and nothing else. weekly/monthly/off would reach the real
+// launchctl and the developer's own launchd, so they are tested in
+// test/schedule with an injected Runner instead — never here.
+test('bare schedule with no plist says off', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'purge-e2e-'))
+  const { stdout } = await invoke(['schedule'], home)
+  assert.equal(stdout, 'schedule: off\n')
+})
+
+test('bare schedule warns when the recorded purge install is gone', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'purge-e2e-'))
+  const file = plistPath(home)
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, buildPlist({ node: process.execPath, script: path.join(home, 'gone', 'purge.js'), every: 'weekly' }))
+  const { stdout } = await invoke(['schedule'], home)
+  assert.equal(
+    stdout,
+    'schedule: weekly (Mondays 10:00)\nwarning: the recorded purge install is gone — run purge schedule weekly again\n',
+  )
 })
