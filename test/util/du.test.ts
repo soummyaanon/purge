@@ -65,3 +65,47 @@ test('an unreadable subdirectory does not flag the root', { skip: process.getuid
     await fs.chmod(sub, 0o755)
   }
 })
+
+// Independent serial reference walk: blocks*512, lstat only.
+async function serialBytes(target: string): Promise<number> {
+  const st = await fs.lstat(target)
+  let total = st.blocks * 512
+  if (st.isDirectory()) {
+    for (const name of await fs.readdir(target)) total += await serialBytes(path.join(target, name))
+  }
+  return total
+}
+
+test('concurrent sizing of a wide tree matches a serial walk', async () => {
+  const dir = await fixture()
+  for (let d = 0; d < 20; d++) {
+    const sub = path.join(dir, `d${d}`)
+    await fs.mkdir(sub)
+    await Promise.all(
+      Array.from({ length: 100 }, (_, f) => fs.writeFile(path.join(sub, `f${f}`), Buffer.alloc((f % 7) * 3000))),
+    )
+  }
+  await fs.symlink('/', path.join(dir, 'root-link'))
+  // serialBytes counts the symlink by its own lstat blocks, so equality also
+  // proves the walk never followed it into /.
+  const expected = await serialBytes(dir)
+
+  const results = await Promise.all(Array.from({ length: 8 }, () => diskUsage(dir)))
+  for (const got of results) {
+    assert.deepEqual(got, { bytes: expected, unreadable: false })
+  }
+})
+
+// A chain deeper than any in-flight cap: if a permit were held across the
+// recursive await, every permit would be parked on a waiting parent and the
+// walk would never finish.
+test('a directory chain deeper than the in-flight cap does not deadlock', { timeout: 10_000 }, async () => {
+  const dir = await fixture()
+  let leaf = dir
+  for (let i = 0; i < 300; i++) leaf = path.join(leaf, 'd')
+  await fs.mkdir(leaf, { recursive: true })
+  await fs.writeFile(path.join(leaf, 'f.bin'), Buffer.alloc(10_000))
+  const expected = await serialBytes(dir)
+  const results = await Promise.all(Array.from({ length: 8 }, () => diskUsageBytes(dir)))
+  assert.deepEqual(results, Array(8).fill(expected))
+})
