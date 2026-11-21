@@ -10,7 +10,8 @@ const POSITIONAL = [...COMMANDS, ...GROUPS]
 
 function zsh(): string {
   return `#compdef ${BINS.join(' ')}
-# purge completion. Install: purge completions zsh > "\${fpath[1]}/_purge"
+# purge completion. Install: purge completions zsh > ~/.zfunc/_purge
+# with \`fpath=(~/.zfunc $fpath)\` before compinit in ~/.zshrc.
 
 _purge() {
   local -a positional flags
@@ -25,7 +26,9 @@ _purge() {
   fi
 }
 
-compdef _purge ${BINS.join(' ')}
+# The file body is autoloaded as _purge on first use: define the real
+# function, then run it, or the first TAB does nothing.
+_purge "$@"
 `
 }
 
@@ -60,7 +63,7 @@ function fish(): string {
     lines.push(`complete -c ${b} -a '${POSITIONAL.join(' ')}'`)
     for (const f of FLAGS) {
       const flag = f.startsWith('--') ? `-l ${f.slice(2)}` : `-s ${f.slice(1)}`
-      lines.push(`complete -c ${b} ${flag}  # ${f}`)
+      lines.push(`complete -c ${b} ${flag}`)
     }
   }
   return `${lines.join('\n')}\n`

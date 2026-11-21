@@ -157,6 +157,8 @@ test('undo with nothing to undo says so and exits 0', async () => {
 
 test('completions fish prints a script for both binaries and exits 0', async () => {
   const home = await sandboxHome()
-  const { stdout } = await invoke(['completions', 'fish'], home)
-  assert.ok(stdout.includes('complete -c purge'), stdout)
+  const { stdout, stderr } = await invoke(['completions', 'fish'], home)
+  assert.equal(stderr, '')
+  assert.ok(stdout.includes('complete -c purge '), stdout)
+  assert.ok(stdout.includes('complete -c purge-cli '), stdout)
 })
