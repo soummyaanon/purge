@@ -75,6 +75,21 @@ export const heavyScanner: PathScanner = {
           note,
         })
       }
+      // Before per-simulator rows existed, this space was in the coarse
+      // row. A directory simctl does not list (another Xcode's device set, a
+      // half-deleted device) must not vanish from view just because a list
+      // now exists. Directories only: device_set.plist is not a device.
+      const devicesDir = path.join(ctx.home, 'Library', 'Developer', 'CoreSimulator', 'Devices')
+      const listed = new Set(devices.map((d) => d.udid))
+      for (const name of await subdirNames(devicesDir)) {
+        if (listed.has(name)) continue
+        out.push({
+          path: path.join(devicesDir, name),
+          label: `Simulator ${name} (not listed by simctl)`,
+          group: 'heavy',
+          note: 'simctl does not know this device',
+        })
+      }
     }
 
     for (const [rel, label, note] of FIXED) {

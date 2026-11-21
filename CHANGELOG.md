@@ -18,8 +18,10 @@ All notable changes to this project are documented here. The format follows
   installed appear in `xcode`, pre-checked; every other one appears in
   `heavy`, unchecked — including simulators simctl marks unavailable for
   another reason (such as a device type the selected Xcode lacks), with
-  simctl's reason in the note. Without Xcode's `CoreSimulator/Devices`, the single
-  `Simulator devices` row remains. (#8)
+  simctl's reason in the note. A directory under `CoreSimulator/Devices`
+  that simctl does not list appears in `heavy` as
+  `Simulator <UDID> (not listed by simctl)`. Without Xcode's
+  `CoreSimulator/Devices`, the single `Simulator devices` row remains. (#8)
 
 ### Changed
 - Sizing a large tree is concurrent: a full scan is about 20% faster and a

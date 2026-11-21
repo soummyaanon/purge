@@ -149,6 +149,26 @@ test('SAFETY: an unavailable simulator whose runtime still exists is heavy, neve
   ])
 })
 
+test('a Devices directory simctl does not list stays visible as a heavy row', async () => {
+  const stray = '0A1B2C3D-0000-4000-8000-000000000001'
+  const ctx = await fakeHome([`${DEVICES}/${stray}`])
+  await fs.writeFile(path.join(ctx.home, DEVICES, 'device_set.plist'), '<plist/>')
+  ctx.listSimulators = async () => []
+
+  const hv = (await heavyScanner.probe(ctx)).filter((c) => c.label.startsWith('Simulator'))
+  assert.deepEqual(hv.map((c) => [c.label, c.path, c.group]), [
+    [`Simulator ${stray} (not listed by simctl)`, path.join(ctx.home, DEVICES, stray), 'heavy'],
+  ])
+  assert.equal((await xcodeScanner.probe(ctx)).filter((c) => c.path.includes(stray)).length, 0)
+})
+
+test('a listed simulator is never also offered as an unlisted directory', async () => {
+  const ctx = await fakeHome([`${DEVICES}/A`, `${DEVICES}/B`])
+  ctx.listSimulators = async () => SIMS
+  const hv = await heavyScanner.probe(ctx)
+  assert.equal(hv.filter((c) => c.label.includes('not listed by simctl')).length, 0)
+})
+
 test('a listed simulator with no directory on disk produces no row', async () => {
   const ctx = await fakeHome([`${DEVICES}/A`])
   ctx.listSimulators = async () => SIMS
