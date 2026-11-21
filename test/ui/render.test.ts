@@ -128,3 +128,16 @@ test('trash-mode summary says the space is in the Trash and how to get it back',
   assert.match(out, /purge undo/)
   assert.doesNotMatch(out, /^reclaimed:/m)
 })
+
+test('a row with an unknown size shows ? instead of 0 B', () => {
+  const out = renderReport([item({ bytes: 0, sizeUnknown: true })], NO_COLOR)
+  const row = out.split('\n').find((l) => l.includes('.next'))
+  assert.ok(row?.includes('        ?'), out)
+  assert.ok(!row?.includes('0 B'), out)
+})
+
+test('json flags rows with an unknown size', () => {
+  const parsed = JSON.parse(renderJson([item({ bytes: 0, sizeUnknown: true }), item()]))
+  assert.equal(parsed.items[0].sizeUnknown, true)
+  assert.equal(parsed.items[1].sizeUnknown, false)
+})

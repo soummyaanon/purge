@@ -1,5 +1,5 @@
 import type { Group, Reviewed } from '../types.ts'
-import { formatBytes } from '../util/bytes.ts'
+import { formatBytes, sizeCell } from '../util/bytes.ts'
 import { HEADERS, ORDER, tildify } from './render.ts'
 import { shimmerWordmark } from './progress.ts'
 import { mascotFrame, beside } from './mascot.ts'
@@ -272,7 +272,7 @@ export function renderFrame(
     if (it === undefined) continue
     // '[-]' marks a row that exists for information only and cannot be checked.
     const box = !it.selectable ? '[-]' : it.selected ? '[x]' : '[ ]'
-    const size = formatBytes(it.bytes).padStart(9)
+    const size = sizeCell(it).padStart(9)
     const prefix = `   ${box} ${size}  `
     // Same de-duplication as renderReport: a warning that repeats the note
     // verbatim must not print the text twice.

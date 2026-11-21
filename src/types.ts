@@ -24,6 +24,8 @@ export type Candidate = {
   bytes: number
   /** Extra context shown dim beside the label, e.g. 'idle 214d'. */
   note?: string
+  /** The path could not be read (no Full Disk Access), so `bytes` is 0 and means nothing. */
+  sizeUnknown?: true
 }
 
 /** What a guard decided about a candidate. */

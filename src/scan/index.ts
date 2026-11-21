@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { Candidate, Group } from '../types.ts'
 import { walk } from './walker.ts'
-import { diskUsageBytes } from '../util/du.ts'
+import { diskUsage } from '../util/du.ts'
 import type { PathScanner, RawCandidate, ScanContext, WalkScanner } from './scanner.ts'
 import { buildsScanner } from './builds.ts'
 import { nodeModulesScanner } from './node-modules.ts'
@@ -31,6 +31,9 @@ const PATH_SCANNERS: PathScanner[] = [
   // last on purpose: discovery dedupes against everything claimed above
   discoverScanner,
 ]
+
+/** Shown instead of the scanner's note on a row purge could not measure. */
+export const SIZE_UNKNOWN_NOTE = 'size unknown — grant Terminal Full Disk Access'
 
 /** Sizing is I/O bound. Bound the concurrency so a big home directory does not thrash. */
 const SIZING_CONCURRENCY = 8
@@ -72,8 +75,8 @@ async function sizeAll(
       const i = cursor++
       const item = raw[i]
       if (item === undefined) return
-      const bytes = await diskUsageBytes(item.path)
-      out.push({ ...item, bytes })
+      const { bytes, unreadable } = await diskUsage(item.path)
+      out.push(unreadable ? { ...item, bytes, sizeUnknown: true, note: SIZE_UNKNOWN_NOTE } : { ...item, bytes })
       total += bytes
       onProgress?.(++done, total)
     }
@@ -119,9 +122,11 @@ export async function scan(
   }
 
   const sized = await sizeAll(raw, opts.onProgress)
-  const hidden = sized.filter((c) => c.bytes < opts.minSizeBytes)
+  // An unmeasurable row is never "small": hiding it would hide the biggest
+  // unknowns, so it passes the floor and sorts after the sized rows.
+  const hidden = sized.filter((c) => !c.sizeUnknown && c.bytes < opts.minSizeBytes)
   opts.onHidden?.(hidden.length, hidden.reduce((sum, c) => sum + c.bytes, 0))
   return sized
-    .filter((c) => c.bytes >= opts.minSizeBytes)
-    .sort((a, b) => b.bytes - a.bytes)
+    .filter((c) => c.sizeUnknown || c.bytes >= opts.minSizeBytes)
+    .sort((a, b) => Number(a.sizeUnknown === true) - Number(b.sizeUnknown === true) || b.bytes - a.bytes)
 }

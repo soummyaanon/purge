@@ -1,5 +1,5 @@
 import type { Group, Reviewed, RunManifest } from '../types.ts'
-import { formatBytes } from '../util/bytes.ts'
+import { formatBytes, sizeCell } from '../util/bytes.ts'
 
 export const HEADERS: Record<Group, string> = {
   builds: 'BUILD ARTIFACTS',
@@ -50,7 +50,7 @@ export function renderReport(items: Reviewed[], opts: { color: boolean; home: st
       // Worker says the same thing in both) would otherwise print twice.
       const note = i.note && !i.warnings.includes(i.note) ? c.dim(`  ${i.note}`) : ''
       const warn = i.warnings.length > 0 ? c.yellow(`  ! ${i.warnings.join(', ')}`) : ''
-      lines.push(`  ${box} ${formatBytes(i.bytes).padStart(9)}  ${c.cyan(tildify(i.path, opts.home))}${note}${warn}`)
+      lines.push(`  ${box} ${sizeCell(i).padStart(9)}  ${c.cyan(tildify(i.path, opts.home))}${note}${warn}`)
     }
   }
 
@@ -67,7 +67,7 @@ export function renderJson(items: Reviewed[]): string {
         .filter((i) => i.selected && i.selectable)
         .reduce((n, i) => n + i.bytes, 0),
       items: items.map((i) => ({
-        path: i.path, bytes: i.bytes, group: i.group,
+        path: i.path, bytes: i.bytes, sizeUnknown: i.sizeUnknown === true, group: i.group,
         selected: i.selected, selectable: i.selectable,
         dangerous: i.dangerous === true, warnings: i.warnings,
       })),

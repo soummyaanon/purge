@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { diskUsageBytes } from '../../src/util/du.ts'
+import { diskUsage, diskUsageBytes } from '../../src/util/du.ts'
 
 async function fixture(): Promise<string> {
   return await fs.mkdtemp(path.join(os.tmpdir(), 'purge-du-'))
@@ -38,4 +38,30 @@ test('does not follow symlinks out of the tree', async () => {
 
 test('returns 0 for a missing path rather than throwing', async () => {
   assert.equal(await diskUsageBytes('/nonexistent/purge/path'), 0)
+})
+
+test('flags a root directory it cannot read', { skip: process.getuid?.() === 0 }, async () => {
+  const dir = await fixture()
+  await fs.writeFile(path.join(dir, 'f.txt'), 'x')
+  await fs.chmod(dir, 0o000)
+  try {
+    const got = await diskUsage(dir)
+    assert.equal(got.unreadable, true)
+  } finally {
+    await fs.chmod(dir, 0o755)
+  }
+})
+
+test('an unreadable subdirectory does not flag the root', { skip: process.getuid?.() === 0 }, async () => {
+  const dir = await fixture()
+  const sub = path.join(dir, 'sub')
+  await fs.mkdir(sub)
+  await fs.writeFile(path.join(sub, 'f.txt'), 'x')
+  await fs.chmod(sub, 0o000)
+  try {
+    const got = await diskUsage(dir)
+    assert.equal(got.unreadable, false)
+  } finally {
+    await fs.chmod(sub, 0o755)
+  }
 })

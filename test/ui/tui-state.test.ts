@@ -334,3 +334,9 @@ test('review header in color strips back to the plain header', () => {
   assert.notDeepEqual(colored, plain)
   assert.deepEqual(colored.map(strip), plain)
 })
+
+test('a row with an unknown size renders ? in the size column', () => {
+  const s = initState([{ path: '/h/.Trash', label: 'Trash', group: 'heavy', bytes: 0, sizeUnknown: true, selected: false, selectable: true, warnings: [] }])
+  const frame = renderFrame(s, 24, { color: false, home: '/h' })
+  assert.ok(frame.includes('        ?'), frame)
+})

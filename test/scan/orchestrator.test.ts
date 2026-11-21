@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { scan } from '../../src/scan/index.ts'
+import { scan, SIZE_UNKNOWN_NOTE } from '../../src/scan/index.ts'
 import type { ScanContext } from '../../src/scan/scanner.ts'
 
 async function home(): Promise<ScanContext> {
@@ -124,4 +124,28 @@ test('the walker never enters package caches, so their bundled dist dirs are not
   }
   const got = await scan({ ...ctx, staleDays: 0 }, { groups: ['builds'], minSizeBytes: 0 })
   assert.deepEqual(got, [], `walker claimed inside a package cache: ${got.map((c) => c.path).join(', ')}`)
+})
+
+test('a row it cannot size is shown as unknown, after sized rows, and not counted as hidden', { skip: process.getuid?.() === 0 }, async () => {
+  const ctx = await home()
+  const trash = path.join(ctx.home, '.Trash')
+  await fill(trash, 100)
+  await fill(path.join(ctx.home, '.ollama', 'models'), 11 * 1024 * 1024)
+  await fs.chmod(trash, 0o000)
+  try {
+    let hiddenCount = -1
+    const got = await scan(ctx, {
+      groups: ['heavy'], minSizeBytes: 10 * 1024 * 1024,
+      onHidden: (count) => { hiddenCount = count },
+    })
+    const t = got.find((c) => c.path === trash)
+    assert.ok(t, '.Trash was hidden')
+    assert.equal(t.sizeUnknown, true)
+    assert.equal(t.note, SIZE_UNKNOWN_NOTE)
+    assert.equal(got.at(-1)?.path, trash, 'unknown rows sort after sized rows')
+    assert.ok(got.length >= 2)
+    assert.equal(hiddenCount, 0)
+  } finally {
+    await fs.chmod(trash, 0o755)
+  }
 })
