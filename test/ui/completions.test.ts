@@ -101,3 +101,47 @@ test('fish script parses', { skip: !has('fish') }, async () => {
   await fs.writeFile(file, completionScript('fish'))
   assert.equal(spawnSync('fish', ['-n', file]).status, 0)
 })
+
+// `schedule` takes weekly|monthly|off. `check` is the hidden job entry point
+// and must never be suggested.
+for (const shell of SHELLS) {
+  test(`${shell} script offers weekly monthly off for schedule, never check`, () => {
+    const script = code(completionScript(shell))
+    for (const w of ['weekly', 'monthly', 'off']) assert.ok(script.includes(w), `${shell} missing ${w}`)
+    assert.ok(!/\bcheck\b/.test(script), `${shell} must not mention check`)
+  })
+}
+
+test('bash completes the schedule argument', { skip: !has('bash') }, async () => {
+  const dir = await tmp()
+  const file = path.join(dir, 'purge.bash')
+  await fs.writeFile(file, completionScript('bash'))
+  const drive = (cur: string) => spawnSync('bash', ['-c', `
+    source "${file}"
+    COMP_WORDS=(purge schedule ${cur}); COMP_CWORD=2
+    _purge
+    echo "\${COMPREPLY[@]}"
+  `], { encoding: 'utf8' }).stdout.trim()
+  assert.equal(drive(''), 'weekly monthly off')
+  assert.equal(drive('mo'), 'monthly')
+})
+
+test('zsh completes the schedule argument', { skip: !has('zsh') }, async () => {
+  const dir = await tmp()
+  await fs.writeFile(path.join(dir, '_purge'), completionScript('zsh'))
+  const r = spawnSync('zsh', ['-f', '-c', `
+    fpath=("${dir}" $fpath)
+    autoload -U compinit && compinit -u -d "${dir}/zcompdump"
+    compadd() { print -r -- "added:$*" }
+    words=(purge schedule ""); CURRENT=3
+    _purge
+  `], { encoding: 'utf8' })
+  assert.match(r.stdout, /added:weekly monthly off/, r.stdout + r.stderr)
+})
+
+test('fish offers the schedule argument only after schedule', () => {
+  const s = completionScript('fish')
+  for (const b of ['purge', 'purge-cli']) {
+    assert.ok(s.includes(`complete -c ${b} -n '__fish_seen_subcommand_from schedule' -a 'weekly monthly off'\n`), b)
+  }
+})

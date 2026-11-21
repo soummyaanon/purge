@@ -7,6 +7,8 @@ import { ALL_GROUPS, GROUP_ALIASES } from '../types.ts'
 const BINS = ['purge', 'purge-cli']
 const GROUPS = [...ALL_GROUPS, ...Object.keys(GROUP_ALIASES)]
 const POSITIONAL = [...COMMANDS, ...GROUPS]
+// `schedule check` is the launchd job's own entry point: parsed, never suggested.
+const SCHEDULE_ARGS = ['weekly', 'monthly', 'off']
 
 function zsh(): string {
   return `#compdef ${BINS.join(' ')}
@@ -19,7 +21,9 @@ _purge() {
   flags=(${FLAGS.join(' ')})
 
   # Per-command sub-arguments go in a case on $words[2] here.
-  if [[ $words[CURRENT] == -* ]]; then
+  if [[ $CURRENT -eq 3 && $words[2] == schedule ]]; then
+    compadd ${SCHEDULE_ARGS.join(' ')}
+  elif [[ $words[CURRENT] == -* ]]; then
     compadd -a flags
   else
     compadd -a positional
@@ -42,7 +46,9 @@ _purge() {
   local flags="${FLAGS.join(' ')}"
 
   # Per-command sub-arguments go in a case on \${COMP_WORDS[1]} here.
-  if [[ "$cur" == -* ]]; then
+  if [[ $COMP_CWORD -eq 2 && "\${COMP_WORDS[1]}" == schedule ]]; then
+    COMPREPLY=( $(compgen -W "${SCHEDULE_ARGS.join(' ')}" -- "$cur") )
+  elif [[ "$cur" == -* ]]; then
     COMPREPLY=( $(compgen -W "$flags" -- "$cur") )
   else
     COMPREPLY=( $(compgen -W "$positional" -- "$cur") )
@@ -61,6 +67,7 @@ function fish(): string {
     lines.push(`complete -c ${b} -f`)
     // Per-command sub-arguments: add \`-n '__fish_seen_subcommand_from <cmd>'\` lines here.
     lines.push(`complete -c ${b} -a '${POSITIONAL.join(' ')}'`)
+    lines.push(`complete -c ${b} -n '__fish_seen_subcommand_from schedule' -a '${SCHEDULE_ARGS.join(' ')}'`)
     for (const f of FLAGS) {
       const flag = f.startsWith('--') ? `-l ${f.slice(2)}` : `-s ${f.slice(1)}`
       lines.push(`complete -c ${b} ${flag}`)

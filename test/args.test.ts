@@ -118,3 +118,19 @@ test('completions rejects a missing or unknown shell and names the choices', () 
     assert.match(r.error, /zsh, bash, fish/)
   }
 })
+
+test('schedule alone is status; weekly, monthly, off and check parse', () => {
+  assert.equal(ok(['schedule']).command, 'schedule')
+  assert.equal(ok(['schedule']).schedule, 'status')
+  for (const s of ['weekly', 'monthly', 'off', 'check'] as const) {
+    const o = ok(['schedule', s])
+    assert.equal(o.command, 'schedule')
+    assert.equal(o.schedule, s)
+  }
+})
+
+test('schedule rejects an unknown frequency and names the choices', () => {
+  const r = parseArgs(['schedule', 'daily'], D)
+  assert.ok('error' in r)
+  assert.match(r.error, /weekly, monthly, off/)
+})

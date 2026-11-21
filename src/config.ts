@@ -12,6 +12,8 @@ export type Config = {
   trash?: boolean
   /** false hides the mascot; the default is to show it on a terminal. */
   mascot?: boolean
+  /** Scheduled check notifies only when reclaimable junk exceeds this many GB. */
+  notifyAbove?: number
 }
 
 const EMPTY: Config = { keep: [] }
@@ -52,6 +54,7 @@ export async function loadConfig(home: string): Promise<Config> {
   if (typeof src.staleDays === 'number' && src.staleDays >= 0) out.staleDays = src.staleDays
   if (typeof src.minSize === 'number' && src.minSize >= 0) out.minSize = src.minSize
   if (typeof src.trash === 'boolean') out.trash = src.trash
+  if (typeof src.notifyAbove === 'number' && src.notifyAbove >= 0) out.notifyAbove = src.notifyAbove
   if (typeof src.mascot === 'boolean') out.mascot = src.mascot
   if (Array.isArray(src.groups)) {
     const groups = src.groups

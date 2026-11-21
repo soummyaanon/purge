@@ -1,9 +1,11 @@
 import { ALL_GROUPS, GROUP_ALIASES, type Group } from './types.ts'
 
 export type Options = {
-  command: 'scan' | 'history' | 'undo' | 'completions' | 'help' | 'version'
+  command: 'scan' | 'history' | 'undo' | 'completions' | 'schedule' | 'help' | 'version'
   /** Target of `purge completions <shell>`. */
   shell?: Shell
+  /** Target of `purge schedule`. `check` is the launchd job's entry point, unlisted in help. */
+  schedule?: ScheduleAction
   groups: Group[]
   apply: boolean
   /** Move to ~/.Trash instead of deleting. Recoverable with `purge undo`. */
@@ -16,9 +18,11 @@ export type Options = {
 }
 
 export type Shell = 'zsh' | 'bash' | 'fish'
+export type ScheduleAction = 'weekly' | 'monthly' | 'off' | 'status' | 'check'
+const SCHEDULE_ACTIONS: readonly ScheduleAction[] = ['weekly', 'monthly', 'off', 'check']
 const SHELLS: readonly Shell[] = ['zsh', 'bash', 'fish']
 
-/** Subcommands, offered by shell completion. `schedule` is parsed in a later change. */
+/** Subcommands, offered by shell completion. */
 export const COMMANDS = ['history', 'undo', 'completions', 'schedule'] as const
 
 /** Every flag the parser accepts, short forms included. Completion scripts are built from this. */
@@ -59,6 +63,15 @@ export function parseArgs(argv: string[], defaults: Partial<Options>): Options |
         if (!SHELLS.includes(sh as Shell)) return { error: `completions needs a shell: ${SHELLS.join(', ')}` }
         o.command = 'completions'
         o.shell = sh as Shell
+        break
+      }
+      case 'schedule': {
+        // Optional argument: bare `purge schedule` shows the current state.
+        const next = argv[i + 1]
+        if (next === undefined || next.startsWith('-')) { o.schedule = 'status' }
+        else if (SCHEDULE_ACTIONS.includes(next as ScheduleAction)) { o.schedule = next as ScheduleAction; i++ }
+        else return { error: `schedule needs one of: weekly, monthly, off (got ${next})` }
+        o.command = 'schedule'
         break
       }
       case '--stale-days': {

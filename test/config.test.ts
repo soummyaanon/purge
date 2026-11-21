@@ -72,3 +72,10 @@ test('ignores a mascot value that is not a boolean', async () => {
   const c = await loadConfig(await home(JSON.stringify({ mascot: 'off' })))
   assert.equal(c.mascot, undefined)
 })
+
+test('reads notifyAbove and ignores negative or non-numeric values', async () => {
+  assert.equal((await loadConfig(await home(JSON.stringify({ notifyAbove: 12 })))).notifyAbove, 12)
+  assert.equal((await loadConfig(await home(JSON.stringify({ notifyAbove: 0 })))).notifyAbove, 0)
+  assert.equal((await loadConfig(await home(JSON.stringify({ notifyAbove: -1 })))).notifyAbove, undefined)
+  assert.equal((await loadConfig(await home(JSON.stringify({ notifyAbove: 'x' })))).notifyAbove, undefined)
+})

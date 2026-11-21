@@ -12,6 +12,7 @@ import { undo, pickUndoable } from './reap/undo.ts'
 import { formatBytes } from './util/bytes.ts'
 import { renderReport, renderJson, renderSummary } from './ui/render.ts'
 import { completionScript } from './ui/completions.ts'
+import { install, uninstall, status as scheduleStatus, isEphemeralScript, realRunner } from './schedule/launchd.ts'
 import { renderHistory } from './ui/history.ts'
 import { review } from './ui/tui.ts'
 import { liveLine, liveBlock, scanLine, reapLine, shimmerWordmark } from './ui/progress.ts'
@@ -54,6 +55,8 @@ COMMANDS
   purge history [--last] [--json]   past runs and lifetime total
   purge undo                        put the last --trash run back where it was
   purge completions zsh|bash|fish   print a shell completion script
+  purge schedule weekly|monthly|off check in the background and notify when junk piles up
+  purge schedule                    show whether a schedule is on
 
 purge never touches anything outside your home directory (one exception:
 Claude Code's own /private/tmp scratchpad, always shown with a warning),
@@ -92,6 +95,40 @@ async function main(argv: string[]): Promise<number> {
 
   if (opts.command === 'completions' && opts.shell !== undefined) {
     process.stdout.write(completionScript(opts.shell))
+    return 0
+  }
+
+  if (opts.command === 'schedule' && opts.schedule !== undefined) {
+    const act = opts.schedule
+    if (act === 'check') {
+      // PLACEHOLDER: the scan-and-notify job body lands in the next change.
+      return 0
+    }
+    const uid = process.getuid?.() ?? 0
+    if (act === 'off') {
+      const r = await uninstall({ home, uid, run: realRunner })
+      process.stdout.write(r === 'removed' ? 'schedule: off\n' : 'schedule: already off\n')
+      return 0
+    }
+    if (act === 'status') {
+      const st = await scheduleStatus(home)
+      if (st === null) { process.stdout.write('schedule: off\n'); return 0 }
+      process.stdout.write(`schedule: ${st.every === 'weekly' ? 'weekly (Mondays 10:00)' : 'monthly (1st, 10:00)'}\n`)
+      if (!st.pathsExist) {
+        process.stdout.write('warning: the recorded purge install is gone — run purge schedule weekly again\n')
+      }
+      return 0
+    }
+    // weekly | monthly. argv[1] is the script node was started with; resolve
+    // symlinks so a Homebrew bin shim records the real, upgrade-stable file.
+    const script = await fs.realpath(process.argv[1] ?? '')
+    if (isEphemeralScript(script)) {
+      process.stderr.write('purge: schedule needs an installed purge — run brew install soummyaanon/tap/purge or npm i -g purge-cli first\n')
+      return 1
+    }
+    await install({ home, uid, node: process.execPath, script, every: act, run: realRunner })
+    const unit = act === 'weekly' ? 'week' : 'month'
+    process.stdout.write(`purge will check every ${unit} and notify you above ${config.notifyAbove ?? 5} GB. purge schedule off to stop.\n`)
     return 0
   }
 
