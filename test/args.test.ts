@@ -104,3 +104,17 @@ test('config can turn trash mode on, and a flag cannot turn it off', () => {
   assert.ok(!('error' in o))
   assert.equal(o.trash, true)
 })
+
+test('completions takes the shell as its next argument', () => {
+  const o = ok(['completions', 'zsh'])
+  assert.equal(o.command, 'completions')
+  assert.equal(o.shell, 'zsh')
+})
+
+test('completions rejects a missing or unknown shell and names the choices', () => {
+  for (const argv of [['completions'], ['completions', 'tcsh']]) {
+    const r = parseArgs(argv, D)
+    assert.ok('error' in r)
+    assert.match(r.error, /zsh, bash, fish/)
+  }
+})

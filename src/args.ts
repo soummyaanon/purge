@@ -1,7 +1,9 @@
 import { ALL_GROUPS, GROUP_ALIASES, type Group } from './types.ts'
 
 export type Options = {
-  command: 'scan' | 'history' | 'undo' | 'help' | 'version'
+  command: 'scan' | 'history' | 'undo' | 'completions' | 'help' | 'version'
+  /** Target of `purge completions <shell>`. */
+  shell?: Shell
   groups: Group[]
   apply: boolean
   /** Move to ~/.Trash instead of deleting. Recoverable with `purge undo`. */
@@ -12,6 +14,18 @@ export type Options = {
   staleDays: number
   minSizeBytes: number
 }
+
+export type Shell = 'zsh' | 'bash' | 'fish'
+const SHELLS: readonly Shell[] = ['zsh', 'bash', 'fish']
+
+/** Subcommands, offered by shell completion. `schedule` is parsed in a later change. */
+export const COMMANDS = ['history', 'undo', 'completions', 'schedule'] as const
+
+/** Every flag the parser accepts, short forms included. Completion scripts are built from this. */
+export const FLAGS: readonly string[] = [
+  '-y', '--yes', '--trash', '--dry-run', '--json', '--last',
+  '--stale-days', '--min-size', '-h', '--help', '-v', '--version',
+]
 
 const MB = 1024 * 1024
 
@@ -40,6 +54,13 @@ export function parseArgs(argv: string[], defaults: Partial<Options>): Options |
       case '-h': case '--help': o.command = 'help'; break
       case '-v': case '--version': o.command = 'version'; break
       case 'history': o.command = 'history'; break
+      case 'completions': {
+        const sh = argv[++i]
+        if (!SHELLS.includes(sh as Shell)) return { error: `completions needs a shell: ${SHELLS.join(', ')}` }
+        o.command = 'completions'
+        o.shell = sh as Shell
+        break
+      }
       case '--stale-days': {
         const n = Number(argv[++i])
         if (!Number.isFinite(n) || n < 0) return { error: '--stale-days needs a number' }

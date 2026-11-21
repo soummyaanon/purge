@@ -10,6 +10,7 @@ import { readManifests, readManifestEntries } from './reap/manifest.ts'
 import { undo, pickUndoable } from './reap/undo.ts'
 import { formatBytes } from './util/bytes.ts'
 import { renderReport, renderJson, renderSummary } from './ui/render.ts'
+import { completionScript } from './ui/completions.ts'
 import { renderHistory } from './ui/history.ts'
 import { review } from './ui/tui.ts'
 import { liveLine, liveBlock, scanLine, reapLine, shimmerWordmark } from './ui/progress.ts'
@@ -51,6 +52,7 @@ OPTIONS
 COMMANDS
   purge history [--last] [--json]   past runs and lifetime total
   purge undo                        put the last --trash run back where it was
+  purge completions zsh|bash|fish   print a shell completion script
 
 purge never touches anything outside your home directory (one exception:
 Claude Code's own /private/tmp scratchpad, always shown with a warning),
@@ -86,6 +88,11 @@ async function main(argv: string[]): Promise<number> {
 
   if (opts.command === 'help') { process.stdout.write(HELP); return 0 }
   if (opts.command === 'version') { process.stdout.write(`${VERSION}\n`); return 0 }
+
+  if (opts.command === 'completions' && opts.shell !== undefined) {
+    process.stdout.write(completionScript(opts.shell))
+    return 0
+  }
 
   if (opts.command === 'history') {
     const runs = await readManifests(runsDir)
