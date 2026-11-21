@@ -23,6 +23,21 @@ function recorder(results: Record<string, { code: number; stderr?: string }> = {
   return { calls, run }
 }
 
+const noDelay = async () => {}
+
+/** Replies to each bootstrap call from `codes` in order; everything else exits 0. */
+function bootstrapSequence(codes: number[], stderr = '') {
+  const calls: Array<[string, string[]]> = []
+  let i = 0
+  const run: Runner = async (cmd, args) => {
+    calls.push([cmd, args])
+    if (args[0] !== 'bootstrap') return { code: 0, stdout: '', stderr: '' }
+    const code = codes[Math.min(i++, codes.length - 1)] ?? 0
+    return { code, stdout: '', stderr: code === 0 ? '' : stderr }
+  }
+  return { calls, run }
+}
+
 test('LABEL and plistPath', () => {
   assert.equal(LABEL, 'dev.bixai.purge')
   assert.equal(plistPath('/h'), '/h/Library/LaunchAgents/dev.bixai.purge.plist')
@@ -67,7 +82,7 @@ test('install tolerates bootout code 3 (not loaded) but throws bootstrap stderr'
   await install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run: ok.run })
   const bad = recorder({ bootstrap: { code: 5, stderr: 'Bootstrap failed: 5' } })
   await assert.rejects(
-    install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run: bad.run }),
+    install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run: bad.run, delay: noDelay }),
     /Bootstrap failed: 5/,
   )
 })
@@ -207,4 +222,51 @@ test('isEphemeralScript leaves global npm and Homebrew installs alone', () => {
   assert.equal(isEphemeralScript('/opt/homebrew/lib/node_modules/purge-cli/dist/purge.js'), false)
   assert.equal(isEphemeralScript('/Users/x/.nvm/versions/node/v22.18.0/lib/node_modules/purge-cli/dist/purge.js'), false)
   assert.equal(isEphemeralScript('/Users/x/Library/pnpm/global/5/node_modules/purge-cli/dist/purge.js'), false)
+})
+
+test('install retries bootstrap once after the known code-5 race, then succeeds', async () => {
+  const home = await tmpHome()
+  const { calls, run } = bootstrapSequence([5, 0], 'Bootstrap failed: 5: Input/output error')
+  const waited: number[] = []
+  await install({
+    home, uid: 501, node: '/n', script: '/s', every: 'weekly', run,
+    delay: async (ms) => { waited.push(ms) },
+  })
+  assert.equal(calls.filter(([, a]) => a[0] === 'bootstrap').length, 2)
+  assert.deepEqual(waited, [500])
+  assert.ok((await fs.stat(plistPath(home))).isFile(), 'the plist must stay once the retry loaded it')
+})
+
+test('SAFETY: a bootstrap that keeps failing leaves nothing half-installed', async () => {
+  const home = await tmpHome()
+  const { calls, run } = bootstrapSequence([5, 5], 'Bootstrap failed: 5: Input/output error')
+  await assert.rejects(
+    install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run, delay: noDelay }),
+    (err: Error) => {
+      assert.equal(
+        err.message,
+        'could not start the schedule (launchctl bootstrap exited 5). Nothing is scheduled. Bootstrap failed: 5: Input/output error',
+      )
+      return true
+    },
+  )
+  assert.equal(calls.filter(([, a]) => a[0] === 'bootstrap').length, 2)
+  await assert.rejects(fs.stat(plistPath(home)), 'plist left behind: status would claim a schedule')
+  assert.equal(await status(home), null)
+  const trashed = (await fs.readdir(path.join(home, '.Trash'))).filter((f) => /^dev\.bixai\.purge.*\.plist$/.test(f))
+  assert.equal(trashed.length, 1, 'the plist must be moved to the Trash, never unlinked')
+})
+
+test('a non-race bootstrap failure is not retried and says nothing is scheduled', async () => {
+  const home = await tmpHome()
+  const { calls, run } = bootstrapSequence([37])
+  await assert.rejects(
+    install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run, delay: noDelay }),
+    (err: Error) => {
+      assert.equal(err.message, 'could not start the schedule (launchctl bootstrap exited 37). Nothing is scheduled.')
+      return true
+    },
+  )
+  assert.equal(calls.filter(([, a]) => a[0] === 'bootstrap').length, 1)
+  await assert.rejects(fs.stat(plistPath(home)))
 })

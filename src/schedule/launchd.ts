@@ -76,8 +76,19 @@ async function bootout(uid: number, run: Runner): Promise<boolean> {
   throw new Error(`launchctl bootout failed (${r.code}): ${r.stderr.trim() || r.stdout.trim()} — nothing was changed`)
 }
 
+/**
+ * bootstrap exit 5 ("Input/output error") right after a bootout is a known
+ * launchd race: the old job is still being torn down. One retry clears it.
+ */
+const BOOTSTRAP_RACE = 5
+const BOOTSTRAP_RETRY_MS = 500
+
+const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
+
 export async function install(o: {
   home: string; uid: number; node: string; script: string; every: Every; run: Runner
+  /** Injected by tests so the race retry does not really sleep. */
+  delay?: (ms: number) => Promise<void>
 }): Promise<void> {
   const file = plistPath(o.home)
   // bootout first so a re-install replaces the loaded job; "not loaded" is the
@@ -85,21 +96,26 @@ export async function install(o: {
   await bootout(o.uid, o.run)
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(file, buildPlist(o))
-  const r = await o.run('launchctl', ['bootstrap', `gui/${o.uid}`, file])
+  const bootstrap = () => o.run('launchctl', ['bootstrap', `gui/${o.uid}`, file])
+  let r = await bootstrap()
+  if (r.code === BOOTSTRAP_RACE) {
+    await (o.delay ?? sleep)(BOOTSTRAP_RETRY_MS)
+    r = await bootstrap()
+  }
   if (r.code !== 0) {
-    throw new Error(`launchctl bootstrap failed (${r.code}): ${r.stderr.trim() || r.stdout.trim()}`)
+    // A plist with nothing loaded is a half-install: status would report a
+    // schedule that never runs. Move it aside so the state is plainly "off".
+    await moveToTrash(o.home, file)
+    const detail = r.stderr.trim() || r.stdout.trim()
+    throw new Error(
+      `could not start the schedule (launchctl bootstrap exited ${r.code}). Nothing is scheduled.${detail ? ` ${detail}` : ''}`,
+    )
   }
 }
 
-export async function uninstall(o: { home: string; uid: number; run: Runner }): Promise<'removed' | 'not-installed'> {
-  const file = plistPath(o.home)
-  const hasPlist = await fs.lstat(file).then(() => true, () => false)
-  // Always boot out, even with no plist: a job left loaded by an earlier
-  // failure must stay recoverable. A real failure throws before the plist moves.
-  const stopped = await bootout(o.uid, o.run)
-  if (!hasPlist) return stopped ? 'removed' : 'not-installed'
-  // Moved, never unlinked: purge's own files are recoverable like everything else it removes.
-  const trash = path.join(o.home, '.Trash')
+/** Moved, never unlinked: purge's own files are recoverable like everything else it removes. */
+async function moveToTrash(home: string, file: string): Promise<void> {
+  const trash = path.join(home, '.Trash')
   await fs.mkdir(trash, { recursive: true })
   let dest = path.join(trash, path.basename(file))
   const taken = (p: string) => fs.lstat(p).then(() => true, () => false)
@@ -109,6 +125,16 @@ export async function uninstall(o: { home: string; uid: number; run: Runner }): 
     for (let n = 1; await taken(dest); n++) dest = path.join(trash, `${LABEL} ${stamp}-${n}.plist`)
   }
   await fs.rename(file, dest)
+}
+
+export async function uninstall(o: { home: string; uid: number; run: Runner }): Promise<'removed' | 'not-installed'> {
+  const file = plistPath(o.home)
+  const hasPlist = await fs.lstat(file).then(() => true, () => false)
+  // Always boot out, even with no plist: a job left loaded by an earlier
+  // failure must stay recoverable. A real failure throws before the plist moves.
+  const stopped = await bootout(o.uid, o.run)
+  if (!hasPlist) return stopped ? 'removed' : 'not-installed'
+  await moveToTrash(o.home, file)
   return 'removed'
 }
 
