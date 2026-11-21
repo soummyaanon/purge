@@ -141,11 +141,32 @@ test('a row it cannot size is shown as unknown, after sized rows, and not counte
     const t = got.find((c) => c.path === trash)
     assert.ok(t, '.Trash was hidden')
     assert.equal(t.sizeUnknown, true)
-    assert.equal(t.note, SIZE_UNKNOWN_NOTE)
+    assert.equal(t.note, `empty via Finder · ${SIZE_UNKNOWN_NOTE}`, 'the scanner note must survive')
     assert.equal(got.at(-1)?.path, trash, 'unknown rows sort after sized rows')
     assert.ok(got.length >= 2)
     assert.equal(hiddenCount, 0)
   } finally {
     await fs.chmod(trash, 0o755)
+  }
+})
+
+test('the size-unknown note tells the user to grant their own terminal access', () => {
+  // iTerm, Ghostty, WezTerm users: naming Terminal.app sends them to the wrong row.
+  assert.equal(SIZE_UNKNOWN_NOTE, 'size unknown — grant your terminal Full Disk Access')
+})
+
+test('an unsizable orphan keeps its "not installed" note beside the size-unknown note', { skip: process.getuid?.() === 0 }, async () => {
+  const ctx = await home()
+  const slack = path.join(ctx.home, 'Library', 'Application Support', 'Slack')
+  await fill(slack, 100)
+  await fs.chmod(slack, 0o000)
+  try {
+    const got = await scan(ctx, { groups: ['orphans'], minSizeBytes: 0 })
+    const row = got.find((c) => c.path === slack)
+    assert.ok(row, 'orphan row missing')
+    assert.equal(row.sizeUnknown, true)
+    assert.equal(row.note, `Slack.app not installed · ${SIZE_UNKNOWN_NOTE}`)
+  } finally {
+    await fs.chmod(slack, 0o755)
   }
 })

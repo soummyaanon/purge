@@ -323,3 +323,19 @@ test('a plain run records rm mode so undo knows there is nothing to restore', as
   const { manifest: m } = await reap([reviewed(target, 4096)], ctx, OPTS(runsDir))
   assert.equal(m.mode, 'rm')
 })
+
+test('deletes a size-unknown row the user checked: the guard verdict is stable on re-run', async () => {
+  const { home, ctx, runsDir } = await sandbox()
+  const target = path.join(home, 'Library', 'Caches', 'com.example.locked')
+  await fs.mkdir(target, { recursive: true })
+
+  const [shown] = await applyGuards(
+    [{ path: target, label: 'com.example.locked', group: 'caches', bytes: 0, sizeUnknown: true }], ctx,
+  )
+  assert.ok(shown)
+  assert.equal(shown.selected, false)
+  const { manifest: m } = await reap([{ ...shown, selected: true }], ctx, OPTS(runsDir))
+
+  assert.equal(m.items.length, 1, 'the warning the user saw must match the reaper re-run')
+  assert.equal(await fs.access(target).then(() => true, () => false), false)
+})

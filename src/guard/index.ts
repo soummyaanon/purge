@@ -7,11 +7,12 @@ import { syncRootsGuard } from './sync-roots.ts'
 import { keepGuard } from './keep.ts'
 import { dangerGuard } from './danger.ts'
 import { fragileGuard } from './fragile.ts'
+import { unknownSizeGuard } from './unknown-size.ts'
 import { gitGuard, annotateGitStatus } from './git.ts'
 
 /** Cheap, path-only guards run first so the expensive ones see fewer candidates. */
 const GUARDS: Guard[] = [
-  homeGuard, keepGuard, dangerGuard, syncRootsGuard, fragileGuard, symlinkGuard, volumeGuard, gitGuard,
+  homeGuard, keepGuard, dangerGuard, syncRootsGuard, fragileGuard, unknownSizeGuard, symlinkGuard, volumeGuard, gitGuard,
 ]
 
 /**

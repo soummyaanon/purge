@@ -57,7 +57,8 @@ sized, and deletes only what you leave checked.
 Narrow it: `purge builds xcode`
 
 A row purge cannot size — `~/.Trash` without Full Disk Access, for
-example — shows `?` instead of disappearing. See Troubleshooting.
+example — shows `?` instead of disappearing, and arrives unchecked: purge
+cannot see inside it. See Troubleshooting.
 
 ## Shell completions
 
@@ -212,9 +213,10 @@ lifetime total.
 
 ## Troubleshooting
 
-**A row shows `?` with `size unknown — grant Terminal Full Disk Access`.**
+**A row shows `?` with `size unknown — grant your terminal Full Disk Access`.**
 macOS denied the read, so purge cannot size it (usually `~/.Trash`). It is
-still listed, and `--json` marks it `"sizeUnknown": true`. Grant your
+still listed, unchecked and warned (you can still check it), and `--json`
+marks it `"sizeUnknown": true`. Grant your
 terminal Full Disk Access in System Settings → Privacy & Security, then
 rescan.
 

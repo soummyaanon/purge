@@ -93,3 +93,19 @@ test('a dangerous candidate outside home is still blocked', async () => {
   )
   assert.deepEqual(survivors, [], 'danger beat block for a path outside home')
 })
+
+test('SAFETY: a row purge could not size arrives unchecked, still checkable and bulk-toggleable', async () => {
+  const { home, homeDev } = await realHome()
+  const target = path.join(home, 'Library', 'Caches', 'com.apple.Safari')
+  await fs.mkdir(target, { recursive: true })
+
+  const [got] = await applyGuards(
+    [cand(target, { group: 'caches', bytes: 0, sizeUnknown: true })],
+    { home, homeDev, keepGlobs: [], desktopDocsSynced: false },
+  )
+  assert.ok(got, 'size-unknown row was dropped instead of shown')
+  assert.equal(got.selected, false, 'an unmeasured row must never arrive pre-checked')
+  assert.equal(got.selectable, true)
+  assert.equal(got.dangerous, undefined, 'downgrade, not danger: bulk toggles may still pick it')
+  assert.deepEqual(got.warnings, ['size unknown — purge cannot see inside'])
+})

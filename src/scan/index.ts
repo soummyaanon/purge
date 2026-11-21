@@ -32,8 +32,12 @@ const PATH_SCANNERS: PathScanner[] = [
   discoverScanner,
 ]
 
-/** Shown instead of the scanner's note on a row purge could not measure. */
-export const SIZE_UNKNOWN_NOTE = 'size unknown — grant Terminal Full Disk Access'
+/**
+ * Appended to the scanner's note on a row purge could not measure. "your
+ * terminal", not "Terminal": the app that needs access is whichever one the
+ * user runs purge in (iTerm, Ghostty, ...).
+ */
+export const SIZE_UNKNOWN_NOTE = 'size unknown — grant your terminal Full Disk Access'
 
 /** Sizing is I/O bound. Bound the concurrency so a big home directory does not thrash. */
 const SIZING_CONCURRENCY = 8
@@ -76,7 +80,13 @@ async function sizeAll(
       const item = raw[i]
       if (item === undefined) return
       const { bytes, unreadable } = await diskUsage(item.path)
-      out.push(unreadable ? { ...item, bytes, sizeUnknown: true, note: SIZE_UNKNOWN_NOTE } : { ...item, bytes })
+      if (unreadable) {
+        // Appended, never replacing: "Slack.app not installed" still matters.
+        const note = item.note ? `${item.note} · ${SIZE_UNKNOWN_NOTE}` : SIZE_UNKNOWN_NOTE
+        out.push({ ...item, bytes, sizeUnknown: true, note })
+      } else {
+        out.push({ ...item, bytes })
+      }
       total += bytes
       onProgress?.(++done, total)
     }

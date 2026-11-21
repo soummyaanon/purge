@@ -10,6 +10,7 @@ import { keepGuard, matchGlob } from '../../src/guard/keep.ts'
 import { dangerGuard } from '../../src/guard/danger.ts'
 import { fragileGuard } from '../../src/guard/fragile.ts'
 import { volumeGuard } from '../../src/guard/volume.ts'
+import { unknownSizeGuard } from '../../src/guard/unknown-size.ts'
 import type { GuardContext } from '../../src/guard/guard.ts'
 import type { Candidate } from '../../src/types.ts'
 
@@ -196,4 +197,11 @@ test('every new heavy row gets a warning that names its specific loss', async ()
     assert.equal(v.action, 'danger', label)
     assert.match(v.action === 'danger' ? v.warning : '', rx, label)
   }
+})
+
+test('downgrades a row purge could not size, and allows a sized one', async () => {
+  const v = await unknownSizeGuard.check(cand('/Users/x/Library/Caches/com.apple.Safari', { group: 'caches', bytes: 0, sizeUnknown: true }), ctx)
+  assert.equal(v.action, 'downgrade')
+  assert.equal(v.action === 'downgrade' ? v.warning : '', 'size unknown — purge cannot see inside')
+  assert.equal((await unknownSizeGuard.check(cand('/Users/x/p/.next'), ctx)).action, 'allow')
 })

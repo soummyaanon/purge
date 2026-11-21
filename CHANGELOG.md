@@ -26,7 +26,9 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - Rows purge cannot size, such as `~/.Trash` without Full Disk Access, now
   show `?` with a note instead of vanishing; `--json` adds `sizeUnknown`.
-  (#5)
+  They arrive unchecked with the warning `size unknown — purge cannot see
+  inside`, and the note is added beside the scanner's own note rather than
+  replacing it. (#5)
 
 ## [0.9.0] - 2026-09-20
 
