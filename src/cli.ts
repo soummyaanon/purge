@@ -12,7 +12,7 @@ import { undo, pickUndoable } from './reap/undo.ts'
 import { formatBytes } from './util/bytes.ts'
 import { renderReport, renderJson, renderSummary } from './ui/render.ts'
 import { completionScript } from './ui/completions.ts'
-import { install, uninstall, status as scheduleStatus, isEphemeralScript, realRunner } from './schedule/launchd.ts'
+import { install, uninstall, status as scheduleStatus, isEphemeralScript, stablePath, realRunner } from './schedule/launchd.ts'
 import { renderHistory } from './ui/history.ts'
 import { review } from './ui/tui.ts'
 import { liveLine, liveBlock, scanLine, reapLine, shimmerWordmark } from './ui/progress.ts'
@@ -120,13 +120,14 @@ async function main(argv: string[]): Promise<number> {
       return 0
     }
     // weekly | monthly. argv[1] is the script node was started with; resolve
-    // symlinks so a Homebrew bin shim records the real, upgrade-stable file.
+    // symlinks to the real file, then map a versioned Homebrew Cellar path to
+    // its opt/ link so the schedule survives `brew upgrade` + cleanup.
     const script = await fs.realpath(process.argv[1] ?? '')
     if (isEphemeralScript(script)) {
       process.stderr.write('purge: schedule needs an installed purge — run brew install soummyaanon/tap/purge or npm i -g purge-cli first\n')
       return 1
     }
-    await install({ home, uid, node: process.execPath, script, every: act, run: realRunner })
+    await install({ home, uid, node: await stablePath(await fs.realpath(process.execPath)), script: await stablePath(script), every: act, run: realRunner })
     const unit = act === 'weekly' ? 'week' : 'month'
     process.stdout.write(`purge will check every ${unit} and notify you above ${config.notifyAbove ?? 5} GB. purge schedule off to stop.\n`)
     return 0

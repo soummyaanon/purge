@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {
-  LABEL, plistPath, buildPlist, install, uninstall, status, isEphemeralScript, type Runner,
+  LABEL, plistPath, buildPlist, install, uninstall, status, isEphemeralScript, stablePath, type Runner,
 } from '../../src/schedule/launchd.ts'
 
 // Safety: every test uses a temp home and a recording Runner. realRunner
@@ -91,7 +91,72 @@ test('uninstall boots out and moves the plist to the Trash, never deleting it', 
   await assert.rejects(fs.stat(plistPath(home)))
   const trashed = (await fs.readdir(path.join(home, '.Trash'))).filter((f) => /^dev\.bixai\.purge.*\.plist$/.test(f))
   assert.equal(trashed.length, 1)
-  assert.equal(await uninstall({ home, uid: 501, run }), 'not-installed')
+  const notLoaded = recorder({ bootout: { code: 3 } })
+  assert.equal(await uninstall({ home, uid: 501, run: notLoaded.run }), 'not-installed')
+})
+
+test('uninstall: a real bootout failure throws and leaves the plist in place', async () => {
+  const home = await tmpHome()
+  await install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run: recorder().run })
+  const bad = recorder({ bootout: { code: 5, stderr: 'Boot-out failed: 5' } })
+  await assert.rejects(uninstall({ home, uid: 501, run: bad.run }), /\(5\): Boot-out failed: 5.*nothing was changed/)
+  assert.ok((await fs.stat(plistPath(home))).isFile())
+})
+
+test('uninstall: codes 3 and 113 mean not loaded and still move the plist', async () => {
+  for (const code of [3, 113]) {
+    const home = await tmpHome()
+    await install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run: recorder().run })
+    assert.equal(await uninstall({ home, uid: 501, run: recorder({ bootout: { code } }).run }), 'removed')
+    await assert.rejects(fs.stat(plistPath(home)))
+  }
+})
+
+test('uninstall with no plist still boots out and reports removed when a loaded job was stopped', async () => {
+  const home = await tmpHome()
+  const { calls, run } = recorder({ bootout: { code: 0 } })
+  assert.equal(await uninstall({ home, uid: 501, run }), 'removed')
+  assert.deepEqual(calls, [['launchctl', ['bootout', 'gui/501/dev.bixai.purge']]])
+})
+
+test('install: a real bootout failure throws before writing the plist', async () => {
+  const home = await tmpHome()
+  const bad = recorder({ bootout: { code: 5, stderr: 'nope' } })
+  await assert.rejects(install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run: bad.run }), /nope/)
+  await assert.rejects(fs.stat(plistPath(home)))
+  assert.equal(bad.calls.length, 1)
+})
+
+test('install accepts bootout code 113 as not loaded', async () => {
+  const home = await tmpHome()
+  await install({ home, uid: 501, node: '/n', script: '/s', every: 'weekly', run: recorder({ bootout: { code: 113 } }).run })
+  assert.ok((await fs.stat(plistPath(home))).isFile())
+})
+
+test('stablePath maps a Cellar path to opt/ when the link resolves to it', async () => {
+  const prefix = await fs.realpath(await tmpHome())
+  const real = path.join(prefix, 'Cellar', 'purge', '0.10.0', 'libexec')
+  await fs.mkdir(real, { recursive: true })
+  await fs.writeFile(path.join(real, 'x.js'), '')
+  await fs.mkdir(path.join(prefix, 'opt'))
+  await fs.symlink('../Cellar/purge/0.10.0', path.join(prefix, 'opt', 'purge'))
+  assert.equal(await stablePath(path.join(real, 'x.js')), path.join(prefix, 'opt', 'purge', 'libexec', 'x.js'))
+})
+
+test('stablePath leaves non-Cellar paths and mismatched opt links unchanged', async () => {
+  assert.equal(await stablePath('/usr/local/lib/purge.js'), '/usr/local/lib/purge.js')
+  const prefix = await fs.realpath(await tmpHome())
+  for (const v of ['0.10.0', '0.11.0']) {
+    await fs.mkdir(path.join(prefix, 'Cellar', 'purge', v, 'libexec'), { recursive: true })
+    await fs.writeFile(path.join(prefix, 'Cellar', 'purge', v, 'libexec', 'x.js'), '')
+  }
+  await fs.mkdir(path.join(prefix, 'opt'))
+  await fs.symlink('../Cellar/purge/0.11.0', path.join(prefix, 'opt', 'purge'))
+  const old = path.join(prefix, 'Cellar', 'purge', '0.10.0', 'libexec', 'x.js')
+  assert.equal(await stablePath(old), old)
+  // opt link missing entirely
+  const lone = path.join(await fs.realpath(await tmpHome()), 'Cellar', 'a', '1', 'b.js')
+  assert.equal(await stablePath(lone), lone)
 })
 
 test('uninstall suffixes a timestamp when the Trash already holds the name', async () => {

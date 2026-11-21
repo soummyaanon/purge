@@ -58,15 +58,26 @@ export function isEphemeralScript(script: string): boolean {
   return script.includes('/_npx/')
 }
 
+/** launchctl bootout codes meaning the job was not loaded: 0 stopped it, 3 no such process, 113 could not find service. */
+const NOT_LOADED = new Set([3, 113])
+
+/** Boots the job out. Returns true when a loaded job was stopped; throws on any real failure. */
+async function bootout(uid: number, run: Runner): Promise<boolean> {
+  const r = await run('launchctl', ['bootout', `gui/${uid}/${LABEL}`])
+  if (r.code === 0) return true
+  if (NOT_LOADED.has(r.code)) return false
+  throw new Error(`launchctl bootout failed (${r.code}): ${r.stderr.trim() || r.stdout.trim()} — nothing was changed`)
+}
+
 export async function install(o: {
   home: string; uid: number; node: string; script: string; every: Every; run: Runner
 }): Promise<void> {
   const file = plistPath(o.home)
+  // bootout first so a re-install replaces the loaded job; "not loaded" is the
+  // normal first-install case, anything else aborts before the plist is touched.
+  await bootout(o.uid, o.run)
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(file, buildPlist(o))
-  // bootout first so a re-install replaces the loaded job. It fails with code 3
-  // when nothing is loaded, which is the normal first-install case.
-  await o.run('launchctl', ['bootout', `gui/${o.uid}/${LABEL}`])
   const r = await o.run('launchctl', ['bootstrap', `gui/${o.uid}`, file])
   if (r.code !== 0) {
     throw new Error(`launchctl bootstrap failed (${r.code}): ${r.stderr.trim() || r.stdout.trim()}`)
@@ -75,8 +86,11 @@ export async function install(o: {
 
 export async function uninstall(o: { home: string; uid: number; run: Runner }): Promise<'removed' | 'not-installed'> {
   const file = plistPath(o.home)
-  try { await fs.lstat(file) } catch { return 'not-installed' }
-  await o.run('launchctl', ['bootout', `gui/${o.uid}/${LABEL}`])
+  const hasPlist = await fs.lstat(file).then(() => true, () => false)
+  // Always boot out, even with no plist: a job left loaded by an earlier
+  // failure must stay recoverable. A real failure throws before the plist moves.
+  const stopped = await bootout(o.uid, o.run)
+  if (!hasPlist) return stopped ? 'removed' : 'not-installed'
   // Moved, never unlinked: purge's own files are recoverable like everything else it removes.
   const trash = path.join(o.home, '.Trash')
   await fs.mkdir(trash, { recursive: true })
@@ -89,6 +103,21 @@ export async function uninstall(o: { home: string; uid: number; run: Runner }): 
   }
   await fs.rename(file, dest)
   return 'removed'
+}
+
+/**
+ * Homebrew paths contain the version (`<prefix>/Cellar/<name>/<version>/...`)
+ * and `brew cleanup` deletes old versions. The `<prefix>/opt/<name>` symlink
+ * tracks the current one, so prefer it, but only when it provably resolves to
+ * the same file we were given.
+ */
+export async function stablePath(resolved: string): Promise<string> {
+  const m = resolved.match(/^(.*)\/Cellar\/([^/]+)\/[^/]+\/(.+)$/)
+  if (m === null) return resolved
+  const candidate = path.join(m[1] as string, 'opt', m[2] as string, m[3] as string)
+  try {
+    return (await fs.realpath(candidate)) === resolved ? candidate : resolved
+  } catch { return resolved }
 }
 
 export async function status(home: string): Promise<
