@@ -12,8 +12,10 @@ All notable changes to this project are documented here. The format follows
 - `purge schedule weekly|monthly|off`, and bare `purge schedule` for
   status: a LaunchAgent that scans and posts a macOS notification when
   pre-checked rows add up to `notifyAbove` GB (new `~/.purgerc` key,
-  default 5). It never deletes. Refuses to install from an `npx` copy;
-  `off` moves the plist to the Trash. (#7)
+  default 5). It never deletes. Refuses to install from an `npx`,
+  `pnpm dlx` or `bunx` copy, or from anything under `~/Library/Caches`
+  (which purge's own `caches` group would clean); `off` moves the plist
+  to the Trash. (#7)
 - One row per iOS simulator. Simulators whose runtime is no longer
   installed appear in `xcode`, pre-checked; every other one appears in
   `heavy`, unchecked — including simulators simctl marks unavailable for

@@ -188,3 +188,23 @@ test('isEphemeralScript flags npx caches only', () => {
   assert.equal(isEphemeralScript('/Users/x/.npm/_npx/abc/node_modules/purge-cli/dist/purge.js'), true)
   assert.equal(isEphemeralScript('/opt/homebrew/Cellar/purge/0.10.0/libexec/dist/purge.js'), false)
 })
+
+test('isEphemeralScript flags pnpm dlx, whose cache purge itself offers pre-checked', () => {
+  assert.equal(isEphemeralScript('/Users/x/Library/Caches/pnpm/dlx/abc123/node_modules/purge-cli/dist/purge.js'), true)
+  // A relocated pnpm store (PNPM_HOME, XDG_CACHE_HOME) still has /pnpm/dlx/.
+  assert.equal(isEphemeralScript('/Users/x/.cache/pnpm/dlx/abc123/node_modules/purge-cli/dist/purge.js'), true)
+})
+
+test('isEphemeralScript flags bunx temp installs', () => {
+  assert.equal(isEphemeralScript('/private/var/folders/ab/xyz/T/bunx-501-purge-cli@latest/node_modules/purge-cli/dist/purge.js'), true)
+})
+
+test('isEphemeralScript flags anything under ~/Library/Caches', () => {
+  assert.equal(isEphemeralScript('/Users/x/Library/Caches/some-runner/purge-cli/dist/purge.js'), true)
+})
+
+test('isEphemeralScript leaves global npm and Homebrew installs alone', () => {
+  assert.equal(isEphemeralScript('/opt/homebrew/lib/node_modules/purge-cli/dist/purge.js'), false)
+  assert.equal(isEphemeralScript('/Users/x/.nvm/versions/node/v22.18.0/lib/node_modules/purge-cli/dist/purge.js'), false)
+  assert.equal(isEphemeralScript('/Users/x/Library/pnpm/global/5/node_modules/purge-cli/dist/purge.js'), false)
+})

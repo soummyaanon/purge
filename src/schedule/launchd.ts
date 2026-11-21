@@ -53,9 +53,16 @@ export function buildPlist(o: { node: string; script: string; every: Every }): s
 `
 }
 
-/** An npx run lives in a cache that is garbage-collected: a schedule pointing there would silently die. */
+/**
+ * One-shot runners (npx, pnpm dlx, bunx) unpack into caches that get
+ * garbage-collected — and purge's own `caches` group offers
+ * ~/Library/Caches pre-checked, so the next ordinary purge would quietly
+ * break a schedule pointing there.
+ */
+const EPHEMERAL = ['/_npx/', '/pnpm/dlx/', '/bunx-', '/Library/Caches/']
+
 export function isEphemeralScript(script: string): boolean {
-  return script.includes('/_npx/')
+  return EPHEMERAL.some((marker) => script.includes(marker))
 }
 
 /** launchctl bootout codes meaning the job was not loaded: 0 stopped it, 3 no such process, 113 could not find service. */

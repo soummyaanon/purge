@@ -194,7 +194,7 @@ all it does. **The scheduled job never deletes anything**; you still run
 missed while the Mac slept runs on wake.
 
 Install purge with Homebrew or `npm i -g` first — `schedule` refuses to
-run from an `npx` copy, which is temporary. Homebrew installs are recorded
+run from an `npx`, `pnpm dlx` or `bunx` copy, which is temporary. Homebrew installs are recorded
 through the stable `opt/` link, so `brew upgrade` does not break the job.
 `schedule off` unloads the agent and moves the plist to the Trash.
 

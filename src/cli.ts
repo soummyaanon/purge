@@ -184,7 +184,7 @@ async function main(argv: string[]): Promise<number> {
     // its opt/ link so the schedule survives `brew upgrade` + cleanup.
     const script = await fs.realpath(process.argv[1] ?? '')
     if (isEphemeralScript(script)) {
-      process.stderr.write('purge: schedule needs an installed purge — run brew install soummyaanon/tap/purge or npm i -g purge-cli first\n')
+      process.stderr.write('purge: schedule needs an installed purge, not an npx/pnpm dlx/bunx copy — run brew install soummyaanon/tap/purge or npm i -g purge-cli first\n')
       return 1
     }
     await install({ home, uid, node: await stablePath(await fs.realpath(process.execPath)), script: await stablePath(script), every: act, run: realRunner })
