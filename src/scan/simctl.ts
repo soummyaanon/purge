@@ -2,7 +2,25 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { exists } from '../util/exists.ts'
 
-export type SimDevice = { udid: string; name: string; runtime: string; available: boolean }
+export type SimDevice = {
+  udid: string
+  name: string
+  runtime: string
+  available: boolean
+  /** simctl's `availabilityError`, verbatim, when it gave one. */
+  unavailableReason?: string
+}
+
+/**
+ * True only when simctl says the device's RUNTIME is gone — the one case a
+ * simulator can never boot again. simctl also reports isAvailable:false when
+ * just the device TYPE profile is missing (xcode-select points at an older
+ * Xcode than the one that created it); that simulator still boots from the
+ * other Xcode and holds real app data, so it is not junk.
+ */
+export function runtimeMissing(d: SimDevice): boolean {
+  return !d.available && /runtime profile not found/i.test(d.unavailableReason ?? '')
+}
 
 /** `com.apple.CoreSimulator.SimRuntime.iOS-17-2` → `iOS 17.2`. */
 function runtimeName(key: string): string {
@@ -25,9 +43,13 @@ export function parseSimctlJson(stdout: string): SimDevice[] | null {
   for (const [key, list] of Object.entries(devices)) {
     if (!Array.isArray(list)) return null
     for (const d of list as unknown[]) {
-      const r = d as { udid?: unknown; name?: unknown; isAvailable?: unknown } | null
+      const r = d as { udid?: unknown; name?: unknown; isAvailable?: unknown; availabilityError?: unknown } | null
       if (typeof r?.udid !== 'string' || typeof r.name !== 'string' || typeof r.isAvailable !== 'boolean') return null
-      out.push({ udid: r.udid, name: r.name, runtime: runtimeName(key), available: r.isAvailable })
+      out.push({
+        udid: r.udid, name: r.name, runtime: runtimeName(key), available: r.isAvailable,
+        ...(!r.isAvailable && typeof r.availabilityError === 'string' && r.availabilityError !== ''
+          ? { unavailableReason: r.availabilityError } : {}),
+      })
     }
   }
   return out

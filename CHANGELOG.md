@@ -15,8 +15,10 @@ All notable changes to this project are documented here. The format follows
   default 5). It never deletes. Refuses to install from an `npx` copy;
   `off` moves the plist to the Trash. (#7)
 - One row per iOS simulator. Simulators whose runtime is no longer
-  installed appear in `xcode`, pre-checked; usable ones appear in `heavy`,
-  unchecked. Without Xcode's `CoreSimulator/Devices`, the single
+  installed appear in `xcode`, pre-checked; every other one appears in
+  `heavy`, unchecked — including simulators simctl marks unavailable for
+  another reason (such as a device type the selected Xcode lacks), with
+  simctl's reason in the note. Without Xcode's `CoreSimulator/Devices`, the single
   `Simulator devices` row remains. (#8)
 
 ### Changed

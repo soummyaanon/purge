@@ -3,6 +3,7 @@ import { exists } from '../util/exists.ts'
 import type { PathScanner, RawCandidate } from './scanner.ts'
 import { subdirNames } from './enumerate.ts'
 import { simulatorDirs } from './xcode.ts'
+import { runtimeMissing } from './simctl.ts'
 
 /**
  * Things that are huge but NOT junk: device backups, the Trash, container VM
@@ -55,18 +56,24 @@ export const heavyScanner: PathScanner = {
       })
     }
 
-    // One row per available simulator; the coarse row only when we cannot list them.
+    // One row per simulator that could still boot — available, or unavailable
+    // for any reason other than a missing runtime (those are xcode junk). The
+    // coarse row only when we cannot list them.
     const devices = await ctx.listSimulators?.()
     if (devices) {
       for (const s of await simulatorDirs(ctx)) {
-        if (s.device.available) {
-          out.push({
-            path: s.dir,
-            label: `Simulator ${s.device.name} (${s.device.runtime})`,
-            group: 'heavy',
-            note: 'xcrun simctl delete is gentler',
-          })
-        }
+        if (runtimeMissing(s.device)) continue
+        const note = s.device.available
+          ? 'xcrun simctl delete is gentler'
+          : s.device.unavailableReason !== undefined
+            ? `unavailable: ${s.device.unavailableReason}`
+            : 'unavailable (simctl gave no reason)'
+        out.push({
+          path: s.dir,
+          label: `Simulator ${s.device.name} (${s.device.runtime})`,
+          group: 'heavy',
+          note,
+        })
       }
     }
 

@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { exists } from '../util/exists.ts'
 import type { PathScanner, RawCandidate, ScanContext } from './scanner.ts'
-import type { SimDevice } from './simctl.ts'
+import { runtimeMissing, type SimDevice } from './simctl.ts'
 
 /**
  * Xcode Archives are deliberately absent from this list. They are shipping
@@ -27,8 +27,9 @@ export const xcodeScanner: PathScanner = {
       if (await exists(full)) out.push({ path: full, label, group: 'xcode', ...(note ? { note } : {}) })
     }
     // Simulators whose runtime is gone can never boot again: plain junk.
+    // Any other unavailable simulator goes to heavy (see runtimeMissing).
     for (const s of await simulatorDirs(ctx)) {
-      if (!s.device.available) {
+      if (runtimeMissing(s.device)) {
         out.push({ path: s.dir, label: `${s.device.name} (${s.device.runtime})`, group: 'xcode', note: 'runtime no longer installed' })
       }
     }

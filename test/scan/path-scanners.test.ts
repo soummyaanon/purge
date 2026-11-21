@@ -107,7 +107,7 @@ test('claims SwiftUI preview simulators alongside DerivedData', async () => {
 const DEVICES = 'Library/Developer/CoreSimulator/Devices'
 const SIMS: SimDevice[] = [
   { udid: 'A', name: 'iPhone 15', runtime: 'iOS 17.2', available: true },
-  { udid: 'B', name: 'iPhone 12', runtime: 'iOS 15.0', available: false },
+  { udid: 'B', name: 'iPhone 12', runtime: 'iOS 15.0', available: false, unavailableReason: 'runtime profile not found using "System" match policy' },
 ]
 
 test('one row per simulator: unavailable runtimes are xcode junk, the rest heavy', async () => {
@@ -125,6 +125,28 @@ test('one row per simulator: unavailable runtimes are xcode junk, the rest heavy
   const hv = await heavyScanner.probe(ctx)
   const sims = hv.filter((c) => c.label.startsWith('Simulator'))
   assert.deepEqual(sims.map((c) => [c.label, c.path]), [['Simulator iPhone 15 (iOS 17.2)', path.join(devices, 'A')]])
+})
+
+test('SAFETY: an unavailable simulator whose runtime still exists is heavy, never pre-checked junk', async () => {
+  // xcode-select pointing at an older Xcode than the one that made the sim:
+  // simctl says unavailable, yet the other Xcode boots it and its apps' data is real.
+  const sims: SimDevice[] = [
+    { udid: 'T', name: 'iPhone 16 Pro', runtime: 'iOS 18.0', available: false, unavailableReason: 'device type profile not found' },
+    { udid: 'U', name: 'iPad', runtime: 'iOS 17.0', available: false },
+    { udid: 'R', name: 'iPhone 12', runtime: 'iOS 15.0', available: false, unavailableReason: 'Runtime Profile Not Found' },
+  ]
+  const ctx = await fakeHome([`${DEVICES}/T`, `${DEVICES}/U`, `${DEVICES}/R`])
+  ctx.listSimulators = async () => sims
+  const devices = path.join(ctx.home, DEVICES)
+
+  const xc = (await xcodeScanner.probe(ctx)).filter((c) => c.path.startsWith(devices))
+  assert.deepEqual(xc.map((c) => [c.path, c.note]), [[path.join(devices, 'R'), 'runtime no longer installed']])
+
+  const hv = (await heavyScanner.probe(ctx)).filter((c) => c.label.startsWith('Simulator '))
+  assert.deepEqual(hv.map((c) => [c.label, c.path, c.note]), [
+    ['Simulator iPhone 16 Pro (iOS 18.0)', path.join(devices, 'T'), 'unavailable: device type profile not found'],
+    ['Simulator iPad (iOS 17.0)', path.join(devices, 'U'), 'unavailable (simctl gave no reason)'],
+  ])
 })
 
 test('a listed simulator with no directory on disk produces no row', async () => {

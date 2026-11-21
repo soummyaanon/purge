@@ -52,7 +52,7 @@ sized, and deletes only what you leave checked.
 | `agents` | Claude, Codex, Cursor, Gemini, Copilot, opencode, aider — caches, logs, scratchpads |
 | `logs` | per-app folders in `~/Library/Logs` |
 | `orphans` | app data whose app is gone — unchecked, opt in per row |
-| `heavy` | iOS backups, `~/.Trash`, `Docker.raw`, OrbStack, one row per usable iOS simulator (its apps and data), Android emulators and system images, Ollama and LM Studio models — unchecked, opt in per row |
+| `heavy` | iOS backups, `~/.Trash`, `Docker.raw`, OrbStack, one row per iOS simulator that can still boot (its apps and data — including ones simctl marks unavailable for another reason, with that reason shown), Android emulators and system images, Ollama and LM Studio models — unchecked, opt in per row |
 
 Narrow it: `purge builds xcode`
 
