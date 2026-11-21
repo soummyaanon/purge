@@ -12,6 +12,7 @@ import { undo, pickUndoable } from './reap/undo.ts'
 import { formatBytes } from './util/bytes.ts'
 import { renderReport, renderJson, renderSummary } from './ui/render.ts'
 import { completionScript } from './ui/completions.ts'
+import { notify, notifyMessage, shouldNotify, DEFAULT_NOTIFY_ABOVE_GB } from './schedule/check.ts'
 import { install, uninstall, status as scheduleStatus, isEphemeralScript, stablePath, realRunner } from './schedule/launchd.ts'
 import { renderHistory } from './ui/history.ts'
 import { review } from './ui/tui.ts'
@@ -64,6 +65,55 @@ never follows symlinks, and leaves anything tracked in git unchecked for
 you to confirm.
 `
 
+/** The scan + guards every run shares, so `schedule check` sees exactly what a plain `purge` would pre-check. */
+async function scanAndGuard(a: {
+  home: string
+  config: Awaited<ReturnType<typeof loadConfig>>
+  groups: Parameters<typeof scan>[1]['groups']
+  staleDays: number
+  minSizeBytes: number
+  onProgress?: (done: number, bytes: number) => void
+  onHidden?: (count: number, bytes: number) => void
+}): Promise<{ reviewed: Awaited<ReturnType<typeof applyGuards>>; guardCtx: GuardContext }> {
+  const { home, config } = a
+  // Claude Code's per-user sandbox scratchpad: the one path outside home the
+  // claude scanner may offer and the home guard lets through.
+  const uid = process.getuid?.()
+  const claudeTmpDir = uid === undefined ? undefined : `/private/tmp/claude-${uid}`
+
+  // One simctl call per scan, shared by the xcode and heavy scanners.
+  let simsP: ReturnType<typeof listSimulators> | undefined
+  const memoSims = () => (simsP ??= listSimulators(home))
+
+  const candidates = await scan(
+    {
+      home, staleDays: a.staleDays, now: Date.now(),
+      applicationDirs: ['/Applications', path.join(home, 'Applications')],
+      listSimulators: memoSims,
+      ...(claudeTmpDir !== undefined ? { claudeTmpDir } : {}),
+    },
+    {
+      groups: a.groups, minSizeBytes: a.minSizeBytes,
+      ...(a.onProgress !== undefined ? { onProgress: a.onProgress } : {}),
+      ...(a.onHidden !== undefined ? { onHidden: a.onHidden } : {}),
+    },
+  )
+
+  const homeStat = await fs.lstat(home)
+  // "Desktop & Documents Folders" iCloud sync presents ~/Documents and
+  // ~/Desktop as ordinary directories while still syncing them to every other
+  // Mac on the account. This probe is the only reliable signal it is on.
+  const desktopDocsSynced = await fs
+    .lstat(path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'Desktop'))
+    .then(() => true, () => false)
+
+  const guardCtx: GuardContext = {
+    home, homeDev: homeStat.dev, keepGlobs: config.keep, desktopDocsSynced,
+    ...(claudeTmpDir !== undefined ? { allowOutsideHome: [claudeTmpDir] } : {}),
+  }
+  return { reviewed: await applyGuards(candidates, guardCtx), guardCtx }
+}
+
 async function main(argv: string[]): Promise<number> {
   if (process.platform !== 'darwin') {
     process.stderr.write('purge currently supports macOS only.\n')
@@ -101,8 +151,18 @@ async function main(argv: string[]): Promise<number> {
   if (opts.command === 'schedule' && opts.schedule !== undefined) {
     const act = opts.schedule
     if (act === 'check') {
-      // PLACEHOLDER: the scan-and-notify job body lands in the next change.
-      return 0
+      // launchd discards output, so failures are silent; the job only scans
+      // and notifies. It never reaches reap and writes no manifest.
+      try {
+        const { reviewed } = await scanAndGuard({
+          home, config, groups: opts.groups, staleDays: opts.staleDays, minSizeBytes: opts.minSizeBytes,
+        })
+        const bytes = shouldNotify(reviewed, config.notifyAbove ?? DEFAULT_NOTIFY_ABOVE_GB)
+        if (bytes !== null) await notify(notifyMessage(bytes), realRunner)
+        return 0
+      } catch {
+        return 1
+      }
     }
     const uid = process.getuid?.() ?? 0
     if (act === 'off') {
@@ -129,7 +189,7 @@ async function main(argv: string[]): Promise<number> {
     }
     await install({ home, uid, node: await stablePath(await fs.realpath(process.execPath)), script: await stablePath(script), every: act, run: realRunner })
     const unit = act === 'weekly' ? 'week' : 'month'
-    process.stdout.write(`purge will check every ${unit} and notify you above ${config.notifyAbove ?? 5} GB. purge schedule off to stop.\n`)
+    process.stdout.write(`purge will check every ${unit} and notify you above ${config.notifyAbove ?? DEFAULT_NOTIFY_ABOVE_GB} GB. purge schedule off to stop.\n`)
     return 0
   }
 
@@ -163,11 +223,6 @@ async function main(argv: string[]): Promise<number> {
   }
 
   // -- scan ----------------------------------------------------------
-  // Claude Code's per-user sandbox scratchpad: the one path outside home the
-  // claude scanner may offer and the home guard lets through.
-  const uid = process.getuid?.()
-  const claudeTmpDir = uid === undefined ? undefined : `/private/tmp/claude-${uid}`
-
   // With the mascot on, the bot is the liveness signal and the status line
   // rides on its middle row; otherwise the braille spinner does the job.
   const mascotScan = wantsMascot(process.stderr, config.mascot)
@@ -189,42 +244,16 @@ async function main(argv: string[]): Promise<number> {
     }
   }
 
-  // One simctl call per scan, shared by the xcode and heavy scanners.
-  let simsP: ReturnType<typeof listSimulators> | undefined
-  const memoSims = () => (simsP ??= listSimulators(home))
-
   let hidden = { count: 0, bytes: 0, minSizeBytes: opts.minSizeBytes }
-  const candidates = await scan(
-    {
-      home, staleDays: opts.staleDays, now: Date.now(),
-      applicationDirs: ['/Applications', path.join(home, 'Applications')],
-      listSimulators: memoSims,
-      ...(claudeTmpDir !== undefined ? { claudeTmpDir } : {}),
-    },
-    {
-      groups: opts.groups, minSizeBytes: opts.minSizeBytes,
-      onProgress: (done, bytes) => { sized = done; sizedBytes = bytes },
-      onHidden: (count, bytes) => { hidden = { count, bytes, minSizeBytes: opts.minSizeBytes } },
-    },
-  )
+  const { reviewed, guardCtx } = await scanAndGuard({
+    home, config, groups: opts.groups, staleDays: opts.staleDays, minSizeBytes: opts.minSizeBytes,
+    onProgress: (done, bytes) => { sized = done; sizedBytes = bytes },
+    onHidden: (count, bytes) => { hidden = { count, bytes, minSizeBytes: opts.minSizeBytes } },
+  })
 
   if (timer !== undefined) clearInterval(timer)
   scanBlk.done()
   scanLive.done()
-
-  const homeStat = await fs.lstat(home)
-  // "Desktop & Documents Folders" iCloud sync presents ~/Documents and
-  // ~/Desktop as ordinary directories while still syncing them to every other
-  // Mac on the account. This probe is the only reliable signal it is on.
-  const desktopDocsSynced = await fs
-    .lstat(path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'Desktop'))
-    .then(() => true, () => false)
-
-  const guardCtx: GuardContext = {
-    home, homeDev: homeStat.dev, keepGlobs: config.keep, desktopDocsSynced,
-    ...(claudeTmpDir !== undefined ? { allowOutsideHome: [claudeTmpDir] } : {}),
-  }
-  const reviewed = await applyGuards(candidates, guardCtx)
 
   if (reviewed.length === 0) {
     if (opts.json) process.stdout.write(`${renderJson([])}\n`)
