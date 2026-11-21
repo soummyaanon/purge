@@ -187,6 +187,6 @@ test('--help keeps the schedule command and its description clearly apart, check
   assert.ok(!/\bcheck\b/.test(line), `the hidden check action leaks into help: ${line}`)
   // Every COMMANDS description starts in the same column (wrapped lines aside).
   const block = stdout.slice(stdout.indexOf('COMMANDS'), stdout.indexOf('\n\n', stdout.indexOf('COMMANDS')))
-  const cols = block.split('\n').slice(1).map((l) => l.match(/^( {2}\S.*?\S {2,})\S/)?.[1].length).filter((n) => n !== undefined)
+  const cols = block.split('\n').slice(1).map((l) => l.match(/^( {2}\S.*?\S {2,})\S/)?.[1]?.length).filter((n) => n !== undefined)
   assert.equal(new Set(cols).size, 1, `descriptions are misaligned:\n${block}`)
 })
