@@ -53,11 +53,12 @@ OPTIONS
   -v, --version       print the version
 
 COMMANDS
-  purge history [--last] [--json]   past runs and lifetime total
-  purge undo                        put the last --trash run back where it was
-  purge completions zsh|bash|fish   print a shell completion script
-  purge schedule weekly|monthly|off check in the background and notify when junk piles up
-  purge schedule                    show whether a schedule is on
+  purge history [--last] [--json]     past runs and lifetime total
+  purge undo                          put the last --trash run back where it was
+  purge completions zsh|bash|fish     print a shell completion script
+  purge schedule weekly|monthly|off   scan in the background, notify when junk
+                                      piles up (never deletes)
+  purge schedule                      show whether a schedule is on
 
 purge never touches anything outside your home directory (one exception:
 Claude Code's own /private/tmp scratchpad, always shown with a warning),
