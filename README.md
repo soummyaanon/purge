@@ -69,7 +69,7 @@ purge completions fish > ~/.config/fish/completions/purge.fish
 ```
 
 Covers `purge` and `purge-cli`: commands, groups, flags and the
-`schedule` arguments. Restart the shell afterwards.
+`schedule` and `completions` arguments. Restart the shell afterwards.
 
 ## Trash mode and undo
 

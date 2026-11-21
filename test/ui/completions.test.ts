@@ -36,7 +36,9 @@ test('zsh and bash scripts list every flag; fish declares each in its own form',
   }
   const fish = completionScript('fish')
   for (const f of FLAGS) {
-    const form = f.startsWith('--') ? `-l ${f.slice(2)}` : `-s ${f.slice(1)}`
+    // -x: the flag takes a value fish must not fill with groups or files.
+    const value = f === '--stale-days' || f === '--min-size' ? ' -x' : ''
+    const form = (f.startsWith('--') ? `-l ${f.slice(2)}` : `-s ${f.slice(1)}`) + value
     assert.ok(fish.includes(`complete -c purge ${form}\n`), `fish missing ${form}`)
     assert.ok(fish.includes(`complete -c purge-cli ${form}\n`), `fish missing ${form} for purge-cli`)
   }
@@ -143,5 +145,77 @@ test('fish offers the schedule argument only after schedule', () => {
   const s = completionScript('fish')
   for (const b of ['purge', 'purge-cli']) {
     assert.ok(s.includes(`complete -c ${b} -n '__fish_seen_subcommand_from schedule' -a 'weekly monthly off'\n`), b)
+  }
+})
+
+// `purge completions <shell>`: offer the three shells and nothing else.
+test('bash completes exactly the shells after completions', { skip: !has('bash') }, async () => {
+  const dir = await tmp()
+  const file = path.join(dir, 'purge.bash')
+  await fs.writeFile(file, completionScript('bash'))
+  const drive = (cur: string) => spawnSync('bash', ['-c', `
+    source "${file}"
+    COMP_WORDS=(purge completions ${cur}); COMP_CWORD=2
+    _purge
+    echo "\${COMPREPLY[@]}"
+  `], { encoding: 'utf8' }).stdout.trim()
+  assert.equal(drive("''"), 'zsh bash fish')
+  assert.equal(drive('f'), 'fish')
+})
+
+test('zsh completes exactly the shells after completions', { skip: !has('zsh') }, async () => {
+  const dir = await tmp()
+  await fs.writeFile(path.join(dir, '_purge'), completionScript('zsh'))
+  const r = spawnSync('zsh', ['-f', '-c', `
+    fpath=("${dir}" $fpath)
+    autoload -U compinit && compinit -u -d "${dir}/zcompdump"
+    compadd() { print -r -- "added:$*" }
+    words=(purge completions ""); CURRENT=3
+    _purge
+  `], { encoding: 'utf8' })
+  assert.deepEqual(r.stdout.trim().split('\n'), ['added:zsh bash fish'], r.stdout + r.stderr)
+})
+
+test('fish offers the shells only after completions, and groups not after it', () => {
+  const s = completionScript('fish')
+  for (const b of ['purge', 'purge-cli']) {
+    assert.ok(s.includes(`complete -c ${b} -n '__fish_seen_subcommand_from completions' -a 'zsh bash fish'\n`), b)
+    const positional = s.split('\n').find((l) => l.startsWith(`complete -c ${b} `) && l.includes(' builds '))
+    assert.ok(positional, `${b} has no positional line`)
+    assert.match(positional, /-n 'not __fish_seen_subcommand_from completions schedule'/, positional)
+  }
+})
+
+// --stale-days and --min-size take a number: offering groups there is wrong.
+test('bash offers nothing for the value of --stale-days and --min-size', { skip: !has('bash') }, async () => {
+  const dir = await tmp()
+  const file = path.join(dir, 'purge.bash')
+  await fs.writeFile(file, completionScript('bash'))
+  const drive = (words: string, cword: number) => spawnSync('bash', ['-c', `
+    source "${file}"
+    COMP_WORDS=(${words}); COMP_CWORD=${cword}
+    _purge
+    echo "[\${COMPREPLY[@]}]"
+  `], { encoding: 'utf8' }).stdout.trim()
+  assert.equal(drive("purge --stale-days ''", 2), '[]')
+  assert.equal(drive("purge builds --min-size ''", 3), '[]')
+  assert.equal(drive('purge --min-size b', 2), '[]')
+  // After the value, completion resumes normally.
+  assert.equal(drive('purge --min-size 5 un', 3), '[undo]')
+})
+
+test('zsh offers nothing for the value of --stale-days and --min-size', { skip: !has('zsh') }, async () => {
+  const dir = await tmp()
+  await fs.writeFile(path.join(dir, '_purge'), completionScript('zsh'))
+  for (const flag of ['--stale-days', '--min-size']) {
+    const r = spawnSync('zsh', ['-f', '-c', `
+      fpath=("${dir}" $fpath)
+      autoload -U compinit && compinit -u -d "${dir}/zcompdump"
+      compadd() { print -r -- "added:$*" }
+      words=(purge ${flag} ""); CURRENT=3
+      _purge
+      print -r -- done
+    `], { encoding: 'utf8' })
+    assert.equal(r.stdout.trim(), 'done', `${flag}: ${r.stdout}${r.stderr}`)
   }
 })

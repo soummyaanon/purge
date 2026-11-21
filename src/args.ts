@@ -20,7 +20,7 @@ export type Options = {
 export type Shell = 'zsh' | 'bash' | 'fish'
 export type ScheduleAction = 'weekly' | 'monthly' | 'off' | 'status' | 'check'
 const SCHEDULE_ACTIONS: readonly ScheduleAction[] = ['weekly', 'monthly', 'off', 'check']
-const SHELLS: readonly Shell[] = ['zsh', 'bash', 'fish']
+export const SHELLS: readonly Shell[] = ['zsh', 'bash', 'fish']
 
 /** Subcommands, offered by shell completion. */
 export const COMMANDS = ['history', 'undo', 'completions', 'schedule'] as const
@@ -30,6 +30,9 @@ export const FLAGS: readonly string[] = [
   '-y', '--yes', '--trash', '--dry-run', '--json', '--last',
   '--stale-days', '--min-size', '-h', '--help', '-v', '--version',
 ]
+
+/** Flags that consume the next word as their value. Completion offers nothing there. */
+export const VALUE_FLAGS: readonly string[] = ['--stale-days', '--min-size']
 
 const MB = 1024 * 1024
 
