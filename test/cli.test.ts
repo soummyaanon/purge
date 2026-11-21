@@ -162,3 +162,19 @@ test('completions fish prints a script for both binaries and exits 0', async () 
   assert.ok(stdout.includes('complete -c purge '), stdout)
   assert.ok(stdout.includes('complete -c purge-cli '), stdout)
 })
+
+test('a scan that fails on a terminal exits instead of hanging on the spinner', async () => {
+  // The spinner interval only starts when stderr is a TTY; force that, then
+  // make the scan fail by pointing HOME at a directory that does not exist.
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'purge-e2e-'))
+  const missing = path.join(tmp, 'gone')
+  const forceTty = 'data:text/javascript,Object.defineProperty(process.stderr,"isTTY",{value:true})'
+  const err = await run(
+    'node', ['--import', forceTty, CLI, '--dry-run', 'builds'],
+    { env: { ...process.env, HOME: missing }, cwd: tmp, timeout: 15_000 },
+  ).then(() => null, (e: unknown) => e as { code?: unknown; killed?: boolean; stderr?: string })
+  assert.ok(err, 'the run succeeded against a missing home')
+  assert.equal(err.killed, false, 'purge hung after the scan failed and had to be killed')
+  assert.equal(err.code, 1)
+  assert.match(err.stderr ?? '', /purge: /)
+})

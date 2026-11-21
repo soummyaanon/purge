@@ -245,15 +245,20 @@ async function main(argv: string[]): Promise<number> {
   }
 
   let hidden = { count: 0, bytes: 0, minSizeBytes: opts.minSizeBytes }
-  const { reviewed, guardCtx } = await scanAndGuard({
-    home, config, groups: opts.groups, staleDays: opts.staleDays, minSizeBytes: opts.minSizeBytes,
-    onProgress: (done, bytes) => { sized = done; sizedBytes = bytes },
-    onHidden: (count, bytes) => { hidden = { count, bytes, minSizeBytes: opts.minSizeBytes } },
-  })
-
-  if (timer !== undefined) clearInterval(timer)
-  scanBlk.done()
-  scanLive.done()
+  let scanned: Awaited<ReturnType<typeof scanAndGuard>>
+  try {
+    scanned = await scanAndGuard({
+      home, config, groups: opts.groups, staleDays: opts.staleDays, minSizeBytes: opts.minSizeBytes,
+      onProgress: (done, bytes) => { sized = done; sizedBytes = bytes },
+      onHidden: (count, bytes) => { hidden = { count, bytes, minSizeBytes: opts.minSizeBytes } },
+    })
+  } finally {
+    // A dangling interval would keep the process alive after a failure.
+    if (timer !== undefined) clearInterval(timer)
+    scanBlk.done()
+    scanLive.done()
+  }
+  const { reviewed, guardCtx } = scanned
 
   if (reviewed.length === 0) {
     if (opts.json) process.stdout.write(`${renderJson([])}\n`)
