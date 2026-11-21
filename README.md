@@ -45,16 +45,30 @@ sized, and deletes only what you leave checked.
 |---|---|
 | `builds` | `.next`, `.turbo`, `.nuxt`, `.angular`, `.terraform`, `.dart_tool`, `.gradle`, `.tox`, python venvs, cargo `target`, idle `node_modules`; `dist`/`build`/`target` beside a JS, Flutter, Gradle, CMake, Maven or sbt manifest |
 | `pkg` | npm, npx, pnpm, bun, yarn, go, maven, cocoapods, pub, conda, nuget, composer, playwright, electron, homebrew, gradle caches |
-| `xcode` | DerivedData, device support, simulator caches, SwiftUI previews |
+| `xcode` | DerivedData, device support, simulator caches, SwiftUI previews; one row per simulator whose runtime is no longer installed (these can never boot — pre-checked) |
 | `caches` | every app's folder in `~/Library/Caches` and `~/.cache`; the Chromium caches of every Electron app (Slack, Discord, Notion, Figma, Postman, ...); auto-discovered `cache`/`tmp`/`logs` dirs inside any hidden `~/.tool` folder — even tools purge has never heard of |
 | `browsers` | GPU and service worker caches, on-device AI models |
 | `editors` | Cursor, VS Code, Windsurf, Zed caches |
 | `agents` | Claude, Codex, Cursor, Gemini, Copilot, opencode, aider — caches, logs, scratchpads |
 | `logs` | per-app folders in `~/Library/Logs` |
 | `orphans` | app data whose app is gone — unchecked, opt in per row |
-| `heavy` | iOS backups, `~/.Trash`, `Docker.raw`, OrbStack, simulator devices, Android emulators and system images, Ollama and LM Studio models — unchecked, opt in per row |
+| `heavy` | iOS backups, `~/.Trash`, `Docker.raw`, OrbStack, one row per usable iOS simulator (its apps and data), Android emulators and system images, Ollama and LM Studio models — unchecked, opt in per row |
 
 Narrow it: `purge builds xcode`
+
+A row purge cannot size — `~/.Trash` without Full Disk Access, for
+example — shows `?` instead of disappearing. See Troubleshooting.
+
+## Shell completions
+
+```
+purge completions zsh  > ~/.zfunc/_purge                       # ~/.zfunc on fpath before compinit
+purge completions bash > ~/.purge-completion.bash              # source it from ~/.bashrc
+purge completions fish > ~/.config/fish/completions/purge.fish
+```
+
+Covers `purge` and `purge-cli`: commands, groups, flags and the
+`schedule` arguments. Restart the shell afterwards.
 
 ## Trash mode and undo
 
@@ -150,7 +164,8 @@ is allowed to call `rm`.)
   "staleDays": 90,
   "minSize": 25,
   "trash": true,
-  "mascot": false
+  "mascot": false,
+  "notifyAbove": 10
 }
 ```
 
@@ -158,6 +173,29 @@ Anything matching `keep` is never shown and never deleted. `mascot: false`
 hides the little bot that looks for junk beside the scan line, sweeps it
 away beside the delete bar, and idles next to the wordmark on the review
 screen (it only ever appears on a terminal at least 60 columns wide).
+`notifyAbove` is the threshold, in GB, for the scheduled check below
+(default 5).
+
+## Scheduled check
+
+```
+purge schedule weekly     # Mondays, 10:00
+purge schedule monthly    # the 1st, 10:00
+purge schedule            # status: off / weekly / monthly, next run
+purge schedule off
+```
+
+Installs a LaunchAgent (`~/Library/LaunchAgents/dev.bixai.purge.plist`)
+that scans and, when the pre-checked rows add up to `notifyAbove` GB or
+more, posts a macOS notification: `18 GB reclaimable — run purge`. That is
+all it does. **The scheduled job never deletes anything**; you still run
+`purge` and review. `orphans` and `heavy` rows are never counted. A slot
+missed while the Mac slept runs on wake.
+
+Install purge with Homebrew or `npm i -g` first — `schedule` refuses to
+run from an `npx` copy, which is temporary. Homebrew installs are recorded
+through the stable `opt/` link, so `brew upgrade` does not break the job.
+`schedule off` unloads the agent and moves the plist to the Trash.
 
 ## Reports
 
@@ -173,6 +211,12 @@ marks trash runs and undone runs, and leaves undone runs out of the
 lifetime total.
 
 ## Troubleshooting
+
+**A row shows `?` with `size unknown — grant Terminal Full Disk Access`.**
+macOS denied the read, so purge cannot size it (usually `~/.Trash`). It is
+still listed, and `--json` marks it `"sizeUnknown": true`. Grant your
+terminal Full Disk Access in System Settings → Privacy & Security, then
+rescan.
 
 **Typing `purge` prints `Unable to purge disk buffers: Operation not
 permitted`.** macOS ships its own `/usr/sbin/purge`. Your npm bin

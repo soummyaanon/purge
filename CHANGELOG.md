@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semver](https://semver.org).
 
+## [0.10.0] - 2026-11-21
+
+### Added
+- `purge completions zsh|bash|fish` prints a completion script for `purge`
+  and `purge-cli`. (#2)
+- `purge schedule weekly|monthly|off`, and bare `purge schedule` for
+  status: a LaunchAgent that scans and posts a macOS notification when
+  pre-checked rows add up to `notifyAbove` GB (new `~/.purgerc` key,
+  default 5). It never deletes. Refuses to install from an `npx` copy;
+  `off` moves the plist to the Trash. (#7)
+- One row per iOS simulator. Simulators whose runtime is no longer
+  installed appear in `xcode`, pre-checked; usable ones appear in `heavy`,
+  unchecked. Without Xcode's `CoreSimulator/Devices`, the single
+  `Simulator devices` row remains. (#8)
+
+### Changed
+- Sizing a large tree is concurrent: a full scan is about 20% faster and a
+  single large tree about 3x on the maintainer's Mac. (#6)
+
+### Fixed
+- Rows purge cannot size, such as `~/.Trash` without Full Disk Access, now
+  show `?` with a note instead of vanishing; `--json` adds `sizeUnknown`.
+  (#5)
+
 ## [0.9.0] - 2026-09-20
 
 ### Added
