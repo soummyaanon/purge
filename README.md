@@ -182,7 +182,7 @@ screen (it only ever appears on a terminal at least 60 columns wide).
 ```
 purge schedule weekly     # Mondays, 10:00
 purge schedule monthly    # the 1st, 10:00
-purge schedule            # status: off / weekly / monthly, next run
+purge schedule            # status: off, weekly (Mondays 10:00) or monthly (1st, 10:00)
 purge schedule off
 ```
 
