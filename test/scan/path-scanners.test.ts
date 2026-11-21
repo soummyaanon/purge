@@ -5,6 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { pkgCacheScanner } from '../../src/scan/pkg-cache.ts'
 import { xcodeScanner } from '../../src/scan/xcode.ts'
+import { heavyScanner } from '../../src/scan/heavy.ts'
+import type { SimDevice } from '../../src/scan/simctl.ts'
 import { editorsScanner } from '../../src/scan/editors.ts'
 import { browsersScanner } from '../../src/scan/browsers.ts'
 import type { ScanContext } from '../../src/scan/scanner.ts'
@@ -100,4 +102,43 @@ test('claims SwiftUI preview simulators alongside DerivedData', async () => {
   const ctx = await fakeHome(['Library/Developer/Xcode/UserData/Previews'])
   const got = await xcodeScanner.probe(ctx)
   assert.deepEqual(got.map((c) => c.label), ['Xcode Previews'])
+})
+
+const DEVICES = 'Library/Developer/CoreSimulator/Devices'
+const SIMS: SimDevice[] = [
+  { udid: 'A', name: 'iPhone 15', runtime: 'iOS 17.2', available: true },
+  { udid: 'B', name: 'iPhone 12', runtime: 'iOS 15.0', available: false },
+]
+
+test('one row per simulator: unavailable runtimes are xcode junk, the rest heavy', async () => {
+  const ctx = await fakeHome([`${DEVICES}/A`, `${DEVICES}/B`])
+  ctx.listSimulators = async () => SIMS
+  const devices = path.join(ctx.home, DEVICES)
+
+  const xc = (await xcodeScanner.probe(ctx)).filter((c) => c.label.startsWith('iPhone'))
+  assert.equal(xc.length, 1)
+  assert.equal(xc[0]?.label, 'iPhone 12 (iOS 15.0)')
+  assert.equal(xc[0]?.path, path.join(devices, 'B'))
+  assert.equal(xc[0]?.group, 'xcode')
+  assert.equal(xc[0]?.note, 'runtime no longer installed')
+
+  const hv = await heavyScanner.probe(ctx)
+  const sims = hv.filter((c) => c.label.startsWith('Simulator'))
+  assert.deepEqual(sims.map((c) => [c.label, c.path]), [['Simulator iPhone 15 (iOS 17.2)', path.join(devices, 'A')]])
+})
+
+test('a listed simulator with no directory on disk produces no row', async () => {
+  const ctx = await fakeHome([`${DEVICES}/A`])
+  ctx.listSimulators = async () => SIMS
+  assert.equal((await xcodeScanner.probe(ctx)).filter((c) => c.label.startsWith('iPhone')).length, 0)
+})
+
+test('without a simulator list, heavy keeps the single Simulator devices row', async () => {
+  for (const list of [undefined, async () => null]) {
+    const ctx = await fakeHome([`${DEVICES}/A`])
+    if (list) ctx.listSimulators = list
+    const hv = await heavyScanner.probe(ctx)
+    assert.deepEqual(hv.filter((c) => c.label.startsWith('Simulator')).map((c) => c.label), ['Simulator devices'])
+    assert.equal((await xcodeScanner.probe(ctx)).filter((c) => c.label.startsWith('iPhone')).length, 0)
+  }
 })

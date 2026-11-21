@@ -2,6 +2,7 @@ import path from 'node:path'
 import { exists } from '../util/exists.ts'
 import type { PathScanner, RawCandidate } from './scanner.ts'
 import { subdirNames } from './enumerate.ts'
+import { simulatorDirs } from './xcode.ts'
 
 /**
  * Things that are huge but NOT junk: device backups, the Trash, container VM
@@ -54,7 +55,23 @@ export const heavyScanner: PathScanner = {
       })
     }
 
+    // One row per available simulator; the coarse row only when we cannot list them.
+    const devices = await ctx.listSimulators?.()
+    if (devices) {
+      for (const s of await simulatorDirs(ctx)) {
+        if (s.device.available) {
+          out.push({
+            path: s.dir,
+            label: `Simulator ${s.device.name} (${s.device.runtime})`,
+            group: 'heavy',
+            note: 'xcrun simctl delete is gentler',
+          })
+        }
+      }
+    }
+
     for (const [rel, label, note] of FIXED) {
+      if (devices && label === 'Simulator devices') continue
       const full = path.join(ctx.home, rel)
       if (await exists(full)) out.push({ path: full, label, group: 'heavy', note })
     }

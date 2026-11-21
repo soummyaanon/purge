@@ -4,6 +4,7 @@ import path from 'node:path'
 import { parseArgs } from './args.ts'
 import { loadConfig } from './config.ts'
 import { scan } from './scan/index.ts'
+import { listSimulators } from './scan/simctl.ts'
 import { applyGuards, type GuardContext } from './guard/index.ts'
 import { reap } from './reap/reaper.ts'
 import { readManifests, readManifestEntries } from './reap/manifest.ts'
@@ -150,11 +151,16 @@ async function main(argv: string[]): Promise<number> {
     }
   }
 
+  // One simctl call per scan, shared by the xcode and heavy scanners.
+  let simsP: ReturnType<typeof listSimulators> | undefined
+  const memoSims = () => (simsP ??= listSimulators(home))
+
   let hidden = { count: 0, bytes: 0, minSizeBytes: opts.minSizeBytes }
   const candidates = await scan(
     {
       home, staleDays: opts.staleDays, now: Date.now(),
       applicationDirs: ['/Applications', path.join(home, 'Applications')],
+      listSimulators: memoSims,
       ...(claudeTmpDir !== undefined ? { claudeTmpDir } : {}),
     },
     {

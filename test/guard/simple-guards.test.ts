@@ -184,6 +184,7 @@ test('downgrades Gemini CLI checkpoints', async () => {
 test('every new heavy row gets a warning that names its specific loss', async () => {
   const cases: Array<[string, RegExp]> = [
     ['Simulator devices', /simctl/],
+    ['Simulator iPhone 15 (iOS 17.2)', /erases this simulator and its apps/],
     ['Android emulators', /emulator/i],
     ['Android system images', /SDK Manager/],
     ['Ollama models', /pull/],

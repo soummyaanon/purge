@@ -19,6 +19,8 @@ const HEAVY_LOSS: Array<[string, string]> = [
   ['Docker.raw', 'destroys all Docker containers, images & volumes — quit Docker Desktop first'],
   ['.Trash', 'empties the Trash for good'],
   ['Simulator devices', 'erases every simulator and its apps — xcrun simctl delete unavailable is gentler'],
+  // After the exact `Simulator devices` entry: first match wins.
+  ['Simulator ', 'erases this simulator and its apps'],
   ['Android emulators', 'erases every Android emulator (AVD) and everything installed on it'],
   ['Android system images', 'emulators stop booting until re-downloaded via SDK Manager'],
   ['Ollama models', 'every model must be pulled again — tens of GB'],

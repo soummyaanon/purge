@@ -1,5 +1,6 @@
 import type { Candidate, Group } from '../types.ts'
 import type { DirVisit } from './walker.ts'
+import type { SimDevice } from './simctl.ts'
 
 export type ScanContext = {
   /** The user's home directory. Injected so tests can use a fixture root. */
@@ -16,6 +17,12 @@ export type ScanContext = {
    * claude scanner is testable; cli.ts fills in the real path.
    */
   claudeTmpDir?: string
+  /**
+   * Lists CoreSimulator devices so each gets its own row. Optional and
+   * injected so tests need no Xcode; null means "unknown" and scanners fall
+   * back to the single coarse row.
+   */
+  listSimulators?: () => Promise<SimDevice[] | null>
 }
 
 /** A candidate before the sizing pass has run. */

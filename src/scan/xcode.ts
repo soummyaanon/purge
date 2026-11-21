@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { exists } from '../util/exists.ts'
-import type { PathScanner, RawCandidate } from './scanner.ts'
+import type { PathScanner, RawCandidate, ScanContext } from './scanner.ts'
+import type { SimDevice } from './simctl.ts'
 
 /**
  * Xcode Archives are deliberately absent from this list. They are shipping
@@ -25,6 +26,27 @@ export const xcodeScanner: PathScanner = {
       const full = path.join(ctx.home, rel)
       if (await exists(full)) out.push({ path: full, label, group: 'xcode', ...(note ? { note } : {}) })
     }
+    // Simulators whose runtime is gone can never boot again: plain junk.
+    for (const s of await simulatorDirs(ctx)) {
+      if (!s.device.available) {
+        out.push({ path: s.dir, label: `${s.device.name} (${s.device.runtime})`, group: 'xcode', note: 'runtime no longer installed' })
+      }
+    }
     return out
   },
+}
+
+/**
+ * Simulators that have a directory on disk. A listed UDID with no directory
+ * yields nothing; a directory simctl does not list is left to no row at all.
+ */
+export async function simulatorDirs(ctx: ScanContext): Promise<Array<{ device: SimDevice; dir: string }>> {
+  const devices = await ctx.listSimulators?.()
+  if (!devices) return []
+  const out: Array<{ device: SimDevice; dir: string }> = []
+  for (const device of devices) {
+    const dir = path.join(ctx.home, 'Library', 'Developer', 'CoreSimulator', 'Devices', device.udid)
+    if (await exists(dir)) out.push({ device, dir })
+  }
+  return out
 }
