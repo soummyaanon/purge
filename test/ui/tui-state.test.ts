@@ -340,3 +340,57 @@ test('a row with an unknown size renders ? in the size column', () => {
   const frame = renderFrame(s, 24, { color: false, home: '/h' })
   assert.ok(frame.includes('        ?'), frame)
 })
+
+test('s switches between largest-first and alphabetical, keeping the cursor on its row', () => {
+  const list: Reviewed[] = [
+    { path: '/h/z/.next', label: '.next', group: 'builds', bytes: 900, selected: true, selectable: true, warnings: [] },
+    { path: '/h/a/.next', label: '.next', group: 'builds', bytes: 500, selected: true, selectable: true, warnings: [] },
+  ]
+  let s = initState(list)
+  const order = (st: typeof s) => st.rows.flatMap((r) => (r.kind === 'item' ? [st.items[r.index]?.path] : []))
+  assert.deepEqual(order(s), ['/h/z/.next', '/h/a/.next'])
+  assert.equal(s.rows[s.cursor]?.kind === 'item' && s.items[(s.rows[s.cursor] as { index: number }).index]?.path, '/h/z/.next')
+
+  s = reduce(s, 'sort')
+  assert.equal(s.sort, 'name')
+  assert.deepEqual(order(s), ['/h/a/.next', '/h/z/.next'])
+  const row = s.rows[s.cursor]
+  assert.equal(row?.kind === 'item' ? s.items[row.index]?.path : null, '/h/z/.next', 'the cursor jumped to another row')
+
+  s = reduce(s, 'sort')
+  assert.deepEqual(order(s), ['/h/z/.next', '/h/a/.next'])
+  assert.match(renderFrame(s, 24, { color: false, home: '/h' }), /s sort \(size\)/)
+})
+
+test('page keys move ten rows and stop at the ends', () => {
+  const many: Reviewed[] = Array.from({ length: 30 }, (_, i) => ({
+    path: `/h/p${i}/.next`, label: '.next', group: 'builds', bytes: 1000, selected: true, selectable: true, warnings: [],
+  }))
+  let s = initState(many)
+  const start = s.cursor
+  s = reduce(s, 'page-down')
+  assert.equal(s.cursor, start + 10)
+  for (let i = 0; i < 5; i++) s = reduce(s, 'page-down')
+  assert.equal(s.cursor, s.rows.length - 1)
+  for (let i = 0; i < 5; i++) s = reduce(s, 'page-up')
+  assert.equal(s.cursor, 0)
+})
+
+test('the footer shows free disk space now and after, tracking the selection', () => {
+  let s = initState(items(), undefined, 10 * 1024 ** 3)
+  assert.match(renderFrame(s, 24, { color: false, home: '/h' }), /selected: 2 items, 1 KB · disk 10\.0 GB free → 10\.0 GB/)
+  const big: Reviewed[] = [{ path: '/h/big', label: 'big', group: 'builds', bytes: 2 * 1024 ** 3, selected: true, selectable: true, warnings: [] }]
+  s = initState(big, undefined, 10 * 1024 ** 3)
+  assert.match(renderFrame(s, 24, { color: false, home: '/h' }), /disk 10\.0 GB free → 12\.0 GB/)
+  s = reduce(s, 'space')
+  assert.match(renderFrame(s, 24, { color: false, home: '/h' }), /disk 10\.0 GB free → 10\.0 GB/)
+  // No figure, no claim.
+  assert.doesNotMatch(renderFrame(initState(items()), 24, { color: false, home: '/h' }), /disk/)
+})
+
+test('a partly checked group says how much of it is checked', () => {
+  const frame = renderFrame(initState(items()), 24, { color: false, home: '/h' })
+  // builds: 1000 checked of 1500; pkg: all 300 checked, so nothing to add.
+  assert.match(frame, /BUILD ARTIFACTS {2}1 KB \(2\) · 1000 B checked/)
+  assert.match(frame, /PACKAGE CACHES {2}300 B \(1\)$/m)
+})

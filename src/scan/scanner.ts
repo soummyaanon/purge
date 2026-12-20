@@ -23,6 +23,11 @@ export type ScanContext = {
    * back to the single coarse row.
    */
   listSimulators?: () => Promise<SimDevice[] | null>
+  /**
+   * Smallest unaccounted-for size that earns an `unclaimed` row. Optional
+   * and injected so tests need no 100 MB fixture; absent means the default.
+   */
+  unclaimedFloorBytes?: number
 }
 
 /** A candidate before the sizing pass has run. */

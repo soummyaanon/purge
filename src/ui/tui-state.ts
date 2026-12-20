@@ -20,6 +20,10 @@ export type TuiState = {
   /** True while the user is typing in the filter line. */
   filtering: boolean
   hidden?: { count: number; bytes: number; minSizeBytes: number }
+  /** Item order inside a group: largest first, or alphabetical by path. */
+  sort: 'size' | 'name'
+  /** Free bytes on the home volume, for the "free now → after" footer. */
+  diskFree?: number
 }
 
 function matches(it: Reviewed, filter: string): boolean {
@@ -33,12 +37,14 @@ function matches(it: Reviewed, filter: string): boolean {
  * place. A group with no matching items disappears entirely; a collapsed
  * group keeps its header so it can be unfolded.
  */
-function buildRows(items: Reviewed[], collapsed: Group[], filter: string): Row[] {
+function buildRows(items: Reviewed[], collapsed: Group[], filter: string, sort: TuiState['sort'] = 'size'): Row[] {
   const rows: Row[] = []
   for (const group of ORDER) {
     const visible = items
       .map((it, i) => [it, i] as const)
       .filter(([it]) => it.group === group && matches(it, filter))
+    // The scan hands items over largest first, so 'size' is the given order.
+    if (sort === 'name') visible.sort(([a], [b]) => a.path.localeCompare(b.path))
     if (visible.length === 0) continue
     rows.push({
       kind: 'header', group,
@@ -66,18 +72,22 @@ function groupAt(s: TuiState, cursor: number): Group | null {
 
 function rebuilt(s: TuiState, over: Partial<TuiState>): TuiState {
   const next = { ...s, ...over }
-  const rows = buildRows(next.items, next.collapsed, next.filter)
+  const rows = buildRows(next.items, next.collapsed, next.filter, next.sort)
   return { ...next, rows, cursor: clamp(next.cursor, rows) }
 }
 
-export function initState(items: Reviewed[], hidden?: TuiState['hidden']): TuiState {
+export function initState(items: Reviewed[], hidden?: TuiState['hidden'], diskFree?: number): TuiState {
   const rows = buildRows(items, [], '')
   const cursor = rows.findIndex((r) => r.kind === 'item')
   return {
     items, rows, cursor: cursor === -1 ? 0 : cursor, done: 'pending',
-    collapsed: [], filter: '', filtering: false, hidden,
+    collapsed: [], filter: '', filtering: false, hidden, sort: 'size',
+    ...(diskFree !== undefined ? { diskFree } : {}),
   }
 }
+
+/** Rows a page key moves by. */
+const PAGE = 10
 
 export function selectedBytes(s: TuiState): number {
   return s.items.filter((i) => i.selected && i.selectable).reduce((n, i) => n + i.bytes, 0)
@@ -110,6 +120,8 @@ export function reduce(s: TuiState, key: string): TuiState {
   switch (key) {
     case 'up': return { ...s, cursor: clamp(s.cursor - 1, s.rows) }
     case 'down': return { ...s, cursor: clamp(s.cursor + 1, s.rows) }
+    case 'page-up': return { ...s, cursor: clamp(s.cursor - PAGE, s.rows) }
+    case 'page-down': return { ...s, cursor: clamp(s.cursor + PAGE, s.rows) }
     case 'g': return { ...s, cursor: 0 }
     case 'G': return { ...s, cursor: clamp(s.rows.length - 1, s.rows) }
 
@@ -158,6 +170,17 @@ export function reduce(s: TuiState, key: string): TuiState {
       const next = rebuilt(s, { collapsed })
       const header = next.rows.findIndex((r) => r.kind === 'header' && r.group === group)
       return { ...next, cursor: header === -1 ? next.cursor : header }
+    }
+
+    case 'sort': {
+      // Keep the cursor on the row it was on, not on whatever row lands at
+      // the same position once the order changes.
+      const at = s.rows[s.cursor]
+      const next = rebuilt(s, { sort: s.sort === 'size' ? 'name' : 'size' })
+      const same = next.rows.findIndex((r) =>
+        at?.kind === 'item' ? r.kind === 'item' && r.index === at.index
+          : r.kind === 'header' && r.group === at?.group)
+      return { ...next, cursor: same === -1 ? next.cursor : same }
     }
 
     case 'filter-start': return { ...s, filtering: true }
@@ -261,7 +284,13 @@ export function renderFrame(
       const on = inGroup.filter((it) => it.selected).length
       const box = inGroup.length === 0 ? '[-]' : on === 0 ? '[ ]' : on === inGroup.length ? '[x]' : '[~]'
       const name = `${mark} ${box} ${HEADERS[row.group]}`
+      // How much of the group is checked, so a folded group still says
+      // what confirming would take from it.
+      const picked = s.items
+        .filter((it) => it.group === row.group && it.selected && it.selectable && matches(it, s.filter))
+        .reduce((n, it) => n + it.bytes, 0)
       const stats = `${formatBytes(row.bytes)} (${row.count})`
+        + (picked > 0 && picked < row.bytes ? ` · ${formatBytes(picked)} checked` : '')
       const text = fit(`${name}  ${stats}`)
       if (here) lines.push(paint(C.cursor, text))
       else if (text.length < `${name}  ${stats}`.length) lines.push(paint(C.header, text))
@@ -300,9 +329,13 @@ export function renderFrame(
   }
   lines.push(paint(C.dim, fit(s.filtering
     ? '  type to filter   ↑/↓ move   enter keep   esc clear'
-    : '  tab box   space toggle   ←/→ fold   a all   / filter   g/G ends   enter go   q quit')))
+    : `  space toggle · a all · ←/→ fold · s sort (${s.sort}) · / filter · enter go · q quit`)))
   const selected = s.items.filter((i) => i.selected && i.selectable)
-  lines.push(paint(C.accent, fit(`  selected: ${selected.length} items, ${formatBytes(selectedBytes(s))}`)))
+  const bytes = selectedBytes(s)
+  const disk = s.diskFree === undefined
+    ? ''
+    : ` · disk ${formatBytes(s.diskFree)} free → ${formatBytes(s.diskFree + bytes)}`
+  lines.push(paint(C.accent, fit(`  selected: ${selected.length} items, ${formatBytes(bytes)}${disk}`)))
   return lines.join('\n')
 }
 

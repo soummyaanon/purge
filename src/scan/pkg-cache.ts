@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { exists } from '../util/exists.ts'
 import type { PathScanner, RawCandidate } from './scanner.ts'
+import { subdirNames } from './enumerate.ts'
 
 /**
  * Relative to home → label. Every one of these is re-downloaded on demand.
@@ -39,6 +40,23 @@ export const PKG_CACHE_PATHS: Array<[string, string]> = [
   ['miniforge3/pkgs', 'conda packages'],
   ['mambaforge/pkgs', 'conda packages'],
   ['.conda/pkgs', 'conda packages'],
+  ['.npm/_logs', 'npm logs'],
+  // Where pnpm kept its store before it moved under ~/Library.
+  ['.pnpm-store', 'pnpm store (old location)'],
+  ['.gradle/wrapper/dists', 'Gradle wrapper downloads'],
+  // Working copies cargo checks out again from ~/.cargo/git/db, and crate
+  // sources it unpacks again from the registry cache.
+  ['.cargo/git/checkouts', 'cargo git checkouts'],
+  ['.cargo/registry/src', 'cargo registry sources'],
+  ['.nvm/.cache', 'nvm downloads'],
+  ['.pyenv/cache', 'pyenv downloads'],
+  ['.rbenv/cache', 'rbenv downloads'],
+  ['.bundle/cache', 'Bundler cache'],
+  ['.ivy2/cache', 'Ivy cache'],
+  ['.terraform.d/plugin-cache', 'Terraform plugin cache'],
+  // The only parts of ~/.kube that are not credentials or config.
+  ['.kube/cache', 'kubectl cache'],
+  ['.kube/http-cache', 'kubectl HTTP cache'],
 ]
 
 export const pkgCacheScanner: PathScanner = {
@@ -49,6 +67,14 @@ export const pkgCacheScanner: PathScanner = {
     for (const [rel, label] of PKG_CACHE_PATHS) {
       const full = path.join(ctx.home, rel)
       if (await exists(full)) out.push({ path: full, label, group: 'pkg' })
+    }
+    // A single-file .NET app unpacks itself into ~/.net/<app>/<hash> and
+    // does so again whenever the folder is missing; every update leaves the
+    // previous hash behind. Offered per app, and downgraded by the fragile
+    // guard because the app may be running from it right now.
+    const dotnet = path.join(ctx.home, '.net')
+    for (const app of await subdirNames(dotnet)) {
+      out.push({ path: path.join(dotnet, app), label: `.NET app files (${app})`, group: 'pkg', note: 'unpacked again on next run' })
     }
     return out
   },

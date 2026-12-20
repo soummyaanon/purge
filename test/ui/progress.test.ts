@@ -109,3 +109,17 @@ test('live block done before any update writes nothing', () => {
   liveBlock(stream).done()
   assert.deepEqual(writes, [])
 })
+
+test('the scan status names the stage, so the first seconds do not read as a hang', () => {
+  assert.match(scanText(0, 0, false, { name: 'walk' }), /walking your project folders/)
+  assert.match(scanText(0, 0, false, { name: 'probe' }), /checking known junk spots/)
+  assert.equal(scanText(17, 1024, false, { name: 'size', total: 350 }), 'scanning  17/350 sized · 1 KB found')
+  assert.match(scanText(350, 1024, false, { name: 'rest' }), /measuring what is left · 1 KB found/)
+  // No stage: the line callers have always had.
+  assert.equal(scanText(17, 1024), 'scanning  17 sized · 1 KB found')
+})
+
+test('a staged scan line in color strips back to the plain one', () => {
+  const stage = { name: 'size', total: 40 } as const
+  assert.equal(strip(scanText(3, 2048, true, stage)), scanText(3, 2048, false, stage))
+})

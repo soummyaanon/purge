@@ -11,6 +11,10 @@ const UNAMBIGUOUS = new Set([
   '.angular', '.docusaurus', '.serverless',
   '.terraform', '.dart_tool', '.gradle',
   '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache',
+  '.swc', '.rollup.cache', '.expo', '.nyc_output', 'storybook-static',
+  '.zig-cache', '.stack-work', 'dist-newstyle', '.ipynb_checkpoints',
+  // Android NDK's CMake output and a project-local Xcode build folder.
+  '.cxx', 'DerivedData',
 ])
 
 const JS_MANIFESTS = ['package.json', 'tsconfig.json', 'vite.config.js', 'vite.config.ts']
@@ -31,6 +35,14 @@ const AMBIGUOUS: Record<string, string[]> = {
   ],
   target: ['pom.xml', 'build.sbt'],                                       // Maven / sbt
   '.cache': ['package.json'],                                             // gatsby, babel-loader, eslint, ...
+  '.output': ['package.json'],                                            // Nuxt / Nitro
+  coverage: ['package.json'],                                             // jest, vitest, c8
+  '.build': ['Package.swift'],                                            // SwiftPM
+  // `pod install` rebuilds it. A team that commits Pods keeps it: the git
+  // guard leaves anything tracked unchecked.
+  Pods: ['Podfile'],
+  'zig-out': ['build.zig'],
+  _build: ['mix.exs', 'dune-project'],                                    // Elixir / OCaml
 }
 
 export const buildsScanner: WalkScanner = {

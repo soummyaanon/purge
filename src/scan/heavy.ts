@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises'
 import path from 'node:path'
 import { exists } from '../util/exists.ts'
 import type { PathScanner, RawCandidate } from './scanner.ts'
@@ -23,6 +24,35 @@ const FIXED: Array<[string, string, string]> = [
   ['.cache/lm-studio/models', 'LM Studio models', 'delete via LM Studio → My Models'],
   ['.orbstack/data', 'OrbStack data', 'orb prune is gentler'],
 ]
+/**
+ * Language runtimes installed by a version manager, one row each: home-
+ * relative parent → label prefix → the gentler way.
+ */
+const TOOLCHAINS: Array<[string, string, string]> = [
+  ['.rustup/toolchains', 'Toolchain Rust', 'rustup toolchain uninstall is gentler'],
+  ['.local/share/uv/python', 'Toolchain uv Python', 'uv python uninstall is gentler'],
+  ['.pyenv/versions', 'Toolchain pyenv Python', 'pyenv uninstall is gentler'],
+  ['.nvm/versions/node', 'Toolchain nvm Node', 'nvm uninstall is gentler'],
+]
+
+/** Disk images and installer packages: used once, then forgotten in Downloads. */
+const INSTALLER_EXT = new Set(['.dmg', '.pkg', '.iso', '.xip'])
+
+async function installers(home: string): Promise<RawCandidate[]> {
+  const dir = path.join(home, 'Downloads')
+  try {
+    const entries = await fs.readdir(dir, { withFileTypes: true })
+    return entries
+      .filter((e) => e.isFile() && INSTALLER_EXT.has(path.extname(e.name).toLowerCase()))
+      .map((e) => ({
+        path: path.join(dir, e.name), label: `Installer ${e.name}`, group: 'heavy' as const,
+        note: 'no longer needed once the app is installed',
+      }))
+  } catch {
+    return [] // no Downloads, or macOS denied the read
+  }
+}
+
 export const heavyScanner: PathScanner = {
   name: 'heavy',
   group: 'heavy',
@@ -97,6 +127,15 @@ export const heavyScanner: PathScanner = {
       const full = path.join(ctx.home, rel)
       if (await exists(full)) out.push({ path: full, label, group: 'heavy', note })
     }
+
+    for (const [rel, prefix, note] of TOOLCHAINS) {
+      const root = path.join(ctx.home, rel)
+      for (const name of await subdirNames(root)) {
+        out.push({ path: path.join(root, name), label: `${prefix} ${name}`, group: 'heavy', note })
+      }
+    }
+
+    out.push(...(await installers(ctx.home)))
 
     return out
   },

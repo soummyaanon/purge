@@ -1,9 +1,9 @@
 export type Group =
   | 'builds' | 'pkg' | 'xcode' | 'browsers' | 'editors'
-  | 'caches' | 'logs' | 'agents' | 'orphans' | 'heavy'
+  | 'caches' | 'logs' | 'agents' | 'orphans' | 'heavy' | 'unclaimed'
 
 export const ALL_GROUPS: Group[] = [
-  'builds', 'pkg', 'xcode', 'caches', 'browsers', 'editors', 'agents', 'logs', 'orphans', 'heavy',
+  'builds', 'pkg', 'xcode', 'caches', 'browsers', 'editors', 'agents', 'logs', 'orphans', 'heavy', 'unclaimed',
 ]
 
 /**

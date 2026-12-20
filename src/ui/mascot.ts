@@ -1,4 +1,5 @@
 import { INK, scanText, reapLine } from './progress.ts'
+import type { ScanStage } from '../scan/index.ts'
 
 /**
  * The purge mascot: a boxy little bot who looks for junk while the scan
@@ -85,8 +86,8 @@ export function beside(left: string[], right: string[], gap = 2): string[] {
 }
 
 /** The bot with its magnifier out, the scan status on its middle row. */
-export function scanBlock(tick: number, sized: number, bytes: number, color = false): string[] {
-  return beside(mascotFrame('scan', tick, color), ['', scanText(sized, bytes, color), ''])
+export function scanBlock(tick: number, sized: number, bytes: number, color = false, stage?: ScanStage): string[] {
+  return beside(mascotFrame('scan', tick, color), ['', scanText(sized, bytes, color, stage), ''])
 }
 
 /** The bot sweeping, the reap progress bar on its middle row. */

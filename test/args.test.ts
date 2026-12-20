@@ -15,7 +15,7 @@ test('defaults to an interactive scan over every group', () => {
   assert.equal(o.apply, false)
   assert.equal(o.dryRun, false)
   assert.deepEqual(o.groups, [
-    'builds', 'pkg', 'xcode', 'caches', 'browsers', 'editors', 'agents', 'logs', 'orphans', 'heavy',
+    'builds', 'pkg', 'xcode', 'caches', 'browsers', 'editors', 'agents', 'logs', 'orphans', 'heavy', 'unclaimed',
   ])
 })
 

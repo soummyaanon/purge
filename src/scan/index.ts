@@ -18,6 +18,7 @@ import { logsScanner } from './logs.ts'
 import { agentsScanner } from './agents.ts'
 import { heavyScanner } from './heavy.ts'
 import { electronScanner } from './electron.ts'
+import { findUnclaimed } from './unclaimed.ts'
 
 const WALK_SCANNERS: WalkScanner[] = [
   buildsScanner, nodeModulesScanner, cargoScanner, pythonScanner,
@@ -63,6 +64,9 @@ const SKIP_UNDER_HOME = [
   'go/pkg/mod', 'miniconda3', 'anaconda3', 'miniforge3', 'mambaforge', '.conda',
   // heavy items the heavy scanner offers whole
   '.android', '.ollama', '.lmstudio', '.orbstack',
+  // version managers and cargo's git checkouts: every `build/` or `dist/`
+  // in there belongs to an installed runtime or a dependency, not a project
+  '.nvm', '.pyenv', '.rbenv', '.asdf', '.cargo/git', '.net',
 ]
 
 async function sizeAll(
@@ -101,15 +105,34 @@ async function sizeAll(
  * sizing pass. Claimed directories are pruned, so a `dist/` nested inside an
  * already-claimed `.next/` is never counted twice.
  */
+/**
+ * What the scan is doing right now, for the live status line: walking
+ * project folders, probing the known paths, sizing `total` candidates, then
+ * measuring what no scanner claimed.
+ */
+export type ScanStage = { name: 'walk' | 'probe' | 'size' | 'rest'; total?: number }
+
 export async function scan(
   ctx: ScanContext,
-  opts: { groups: Group[]; minSizeBytes: number; onProgress?: (done: number, bytes: number) => void; onHidden?: (count: number, bytes: number) => void },
+  opts: {
+    groups: Group[]
+    minSizeBytes: number
+    onProgress?: (done: number, bytes: number) => void
+    onHidden?: (count: number, bytes: number) => void
+    onStage?: (stage: ScanStage) => void
+  },
 ): Promise<Candidate[]> {
   const wanted = new Set(opts.groups)
   const raw: RawCandidate[] = []
+  // "Unclaimed" means claimed by no scanner at all, not by none of the
+  // groups asked for: `purge unclaimed` alone must not list the npm cache.
+  // So every fixed-path scanner runs, and the group filter is applied to
+  // the result instead.
+  const wantRest = wanted.has('unclaimed')
 
   const activeWalkers = WALK_SCANNERS.filter((s) => wanted.has(s.group))
   if (activeWalkers.length > 0) {
+    opts.onStage?.({ name: 'walk' })
     const skipRoots = new Set(SKIP_UNDER_HOME.map((rel) => path.join(ctx.home, rel)))
     await walk(
       ctx.home,
@@ -126,12 +149,19 @@ export async function scan(
     )
   }
 
+  opts.onStage?.({ name: 'probe' })
   for (const scanner of PATH_SCANNERS) {
-    if (!wanted.has(scanner.group)) continue
+    if (!wanted.has(scanner.group) && !wantRest) continue
     raw.push(...(await scanner.probe(ctx, new Set(raw.map((r) => r.path)))))
   }
 
-  const sized = await sizeAll(raw, opts.onProgress)
+  opts.onStage?.({ name: 'size', total: raw.length })
+  const all = await sizeAll(raw, opts.onProgress)
+  if (wantRest) {
+    opts.onStage?.({ name: 'rest' })
+    all.push(...(await findUnclaimed(ctx, all, ctx.unclaimedFloorBytes)))
+  }
+  const sized = all.filter((c) => wanted.has(c.group))
   // An unmeasurable row is never "small": hiding it would hide the biggest
   // unknowns, so it passes the floor and sorts after the sized rows.
   const hidden = sized.filter((c) => !c.sizeUnknown && c.bytes < opts.minSizeBytes)

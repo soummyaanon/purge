@@ -9,6 +9,14 @@ const FRAGILE: Array<[RegExp, string]> = [
   // Chrome/Chromium CacheStorage — offline PWA assets and locally cached,
   // possibly unsynced, app content.
   [/(^|\/)Service Worker$/, 'may hold offline app data'],
+  // The same CacheStorage, in a partitioned site's own bucket.
+  [/(^|\/)WebStorage\/[^/]+\/CacheStorage$/, 'may hold offline app data'],
+  // An editor's state for one workspace: open tabs, and in Cursor the chats.
+  [/(^|\/)User\/workspaceStorage\/[^/]+$/, 'editor state for a folder that is gone — includes its chat history'],
+  // A running .NET app is executing out of this folder.
+  [/(^|\/)\.net\/[^/]+$/, 'quit the app first — it unpacks itself again on next run'],
+  // macOS fetches a video again only when that wallpaper is picked again.
+  [/(^|\/)com\.apple\.wallpaper\/aerials\/videos$/, 'aerial wallpapers fall back to a still image until macOS downloads them again'],
   // Rebuilt only by reattaching that exact device on that exact OS build.
   // Lose it and you cannot symbolicate crash logs for that OS version again.
   [/(^|\/)(iOS|watchOS|tvOS|visionOS) DeviceSupport$/, 'needs the original device to rebuild'],

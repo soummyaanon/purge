@@ -42,6 +42,47 @@ const AGENT_DIRS: Array<[string, string]> = [
   ['.local/share/opencode/log', 'opencode logs'],
 ]
 
+/**
+ * Claude Code's native installer keeps each version as one ~300 MB binary in
+ * ~/.local/share/claude/versions and points ~/.local/bin/claude at the
+ * current one. Older binaries are only offered when that link says which is
+ * current; the current one and the newest by date are always kept, so a
+ * half-finished update can never lose the working copy.
+ */
+async function oldClaudeVersions(home: string): Promise<RawCandidate[]> {
+  const dir = path.join(home, '.local', 'share', 'claude', 'versions')
+  let current: string
+  try {
+    const target = path.resolve(path.join(home, '.local', 'bin'), await fs.readlink(path.join(home, '.local', 'bin', 'claude')))
+    if (path.dirname(target) !== dir) return []
+    current = path.basename(target)
+  } catch {
+    return [] // no link to say which version is live: claim nothing
+  }
+
+  const versions: Array<{ name: string; mtime: number }> = []
+  try {
+    for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+      if (!e.isFile() && !e.isDirectory()) continue
+      const st = await fs.lstat(path.join(dir, e.name))
+      versions.push({ name: e.name, mtime: st.mtimeMs })
+    }
+  } catch {
+    return []
+  }
+  if (!versions.some((v) => v.name === current)) return []
+  const newest = versions.reduce((a, b) => (b.mtime > a.mtime ? b : a)).name
+
+  return versions
+    .filter((v) => v.name !== current && v.name !== newest)
+    .map((v) => ({
+      path: path.join(dir, v.name),
+      label: `Claude Code ${v.name} (old version)`,
+      group: 'agents' as const,
+      note: `${current} is the one in use`,
+    }))
+}
+
 export const agentsScanner: PathScanner = {
   name: 'agents',
   group: 'agents',
@@ -74,6 +115,8 @@ export const agentsScanner: PathScanner = {
         out.push({ path: path.join(codex, name), label: `Codex log db (${name})`, group: 'agents' })
       }
     } catch { /* no codex on this machine */ }
+
+    out.push(...(await oldClaudeVersions(ctx.home)))
 
     if (ctx.claudeTmpDir !== undefined && (await exists(ctx.claudeTmpDir))) {
       out.push({ path: ctx.claudeTmpDir, label: 'Claude Code session scratchpads', group: 'agents' })

@@ -43,6 +43,9 @@ function keyName(
     case 'escape': return 'escape'
     case 'q': return 'q'
     case 'a': return 'a'
+    case 's': return 'sort'
+    case 'pageup': return 'page-up'
+    case 'pagedown': return 'page-down'
     case 'g': return str === 'G' ? 'G' : 'g'
     default: {
       if (str === ' ') return 'space'
@@ -57,11 +60,11 @@ function keyName(
  * if they quit. Restores the terminal on every exit path, including SIGINT.
  */
 export function review(
-  items: Reviewed[], hidden?: TuiState['hidden'], opts?: { mascot?: boolean },
+  items: Reviewed[], hidden?: TuiState['hidden'], opts?: { mascot?: boolean; diskFree?: number },
 ): Promise<Reviewed[] | null> {
   return new Promise((resolve) => {
     const out = process.stdout
-    let state: TuiState = initState(items, hidden)
+    let state: TuiState = initState(items, hidden, opts?.diskFree)
 
     let tick = 0
     const draw = () => {

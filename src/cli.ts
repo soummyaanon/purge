@@ -3,13 +3,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from './args.ts'
 import { loadConfig } from './config.ts'
-import { scan } from './scan/index.ts'
+import { scan, type ScanStage } from './scan/index.ts'
 import { listSimulators } from './scan/simctl.ts'
 import { applyGuards, type GuardContext } from './guard/index.ts'
 import { reap } from './reap/reaper.ts'
 import { readManifests, readManifestEntries } from './reap/manifest.ts'
 import { undo, pickUndoable } from './reap/undo.ts'
 import { formatBytes } from './util/bytes.ts'
+import { freeBytes } from './util/disk.ts'
 import { renderReport, renderJson, renderSummary } from './ui/render.ts'
 import { completionScript } from './ui/completions.ts'
 import { notify, notifyMessage, shouldNotify, DEFAULT_NOTIFY_ABOVE_GB } from './schedule/check.ts'
@@ -30,17 +31,24 @@ USAGE
   purge [group...] [options]
 
 GROUPS (default: all)
-  builds     .next, .turbo, dist, build, target, .terraform, venvs, stale node_modules
-  pkg        npm, pnpm, bun, yarn, go, maven, cocoapods, pub, conda, gradle, brew caches
+  builds     .next, .turbo, dist, build, target, Pods, .terraform, venvs, stale
+             node_modules
+  pkg        npm, pnpm, bun, yarn, go, cargo, maven, cocoapods, pub, conda,
+             gradle, brew caches, version-manager downloads
   xcode      DerivedData, device support, simulator caches, previews
   caches     every app's folder in ~/Library/Caches and ~/.cache, Electron app caches
-  browsers   GPU and service worker caches, on-device AI models
-  editors    Cursor, VS Code, Windsurf and Zed caches
-  agents     Claude, Codex, Cursor, Gemini, Copilot, opencode, aider junk
+  browsers   GPU, service worker and site caches, extension downloads, AI models
+  editors    Cursor, VS Code, Windsurf and Zed caches, replaced extension
+             versions, state for workspaces that are gone
+  agents     Claude, Codex, Cursor, Gemini, Copilot, opencode, aider junk, old
+             Claude Code versions
   logs       per-app folders in ~/Library/Logs
   orphans    app data whose app is gone (unchecked — check a row to opt in)
   heavy      iOS backups, Trash, Docker/OrbStack, simulators, emulators, local
-             LLM models (unchecked — check a row to opt in)
+             LLM models, installed toolchains, installers in Downloads
+             (unchecked — check a row to opt in)
+  unclaimed  big folders no group above accounts for (shown for their size,
+             never deleted)
 
 OPTIONS
   -y, --yes           delete without the review screen
@@ -75,6 +83,7 @@ async function scanAndGuard(a: {
   minSizeBytes: number
   onProgress?: (done: number, bytes: number) => void
   onHidden?: (count: number, bytes: number) => void
+  onStage?: (stage: ScanStage) => void
 }): Promise<{ reviewed: Awaited<ReturnType<typeof applyGuards>>; guardCtx: GuardContext }> {
   const { home, config } = a
   // Claude Code's per-user sandbox scratchpad: the one path outside home the
@@ -97,6 +106,7 @@ async function scanAndGuard(a: {
       groups: a.groups, minSizeBytes: a.minSizeBytes,
       ...(a.onProgress !== undefined ? { onProgress: a.onProgress } : {}),
       ...(a.onHidden !== undefined ? { onHidden: a.onHidden } : {}),
+      ...(a.onStage !== undefined ? { onStage: a.onStage } : {}),
     },
   )
 
@@ -155,8 +165,10 @@ async function main(argv: string[]): Promise<number> {
       // launchd discards output, so failures are silent; the job only scans
       // and notifies. It never reaches reap and writes no manifest.
       try {
+        // Unclaimed rows are never pre-checked, so they cannot change the
+        // figure this check compares; measuring them would only cost time.
         const { reviewed } = await scanAndGuard({
-          home, config, groups: opts.groups, staleDays: opts.staleDays, minSizeBytes: opts.minSizeBytes,
+          home, config, groups: opts.groups.filter((g) => g !== 'unclaimed'), staleDays: opts.staleDays, minSizeBytes: opts.minSizeBytes,
         })
         const bytes = shouldNotify(reviewed, config.notifyAbove ?? DEFAULT_NOTIFY_ABOVE_GB)
         if (bytes !== null) await notify(notifyMessage(bytes), realRunner)
@@ -232,13 +244,14 @@ async function main(argv: string[]): Promise<number> {
   let tick = 0
   let sized = 0
   let sizedBytes = 0
+  let stage: ScanStage | undefined
   let timer: ReturnType<typeof setInterval> | undefined
   if (!opts.json) {
     if (process.stderr.isTTY === true) {
       process.stderr.write(`${shimmerWordmark(4, true)}\x1b[38;5;245m  v${VERSION} — say purge to the junk on your Mac\x1b[0m\n\n`)
       timer = setInterval(() => {
-        if (mascotScan) scanBlk.update(scanBlock(tick++, sized, sizedBytes, true))
-        else scanLive.update(scanLine(tick++, sized, sizedBytes, true))
+        if (mascotScan) scanBlk.update(scanBlock(tick++, sized, sizedBytes, true, stage))
+        else scanLive.update(scanLine(tick++, sized, sizedBytes, true, stage))
       }, 80)
     } else {
       process.stderr.write('purge  scanning...\n')
@@ -252,6 +265,7 @@ async function main(argv: string[]): Promise<number> {
       home, config, groups: opts.groups, staleDays: opts.staleDays, minSizeBytes: opts.minSizeBytes,
       onProgress: (done, bytes) => { sized = done; sizedBytes = bytes },
       onHidden: (count, bytes) => { hidden = { count, bytes, minSizeBytes: opts.minSizeBytes } },
+      onStage: (s) => { stage = s },
     })
   } finally {
     // A dangling interval would keep the process alive after a failure.
@@ -274,8 +288,9 @@ async function main(argv: string[]): Promise<number> {
   const anySelectable = reviewed.some((r) => r.selectable)
 
   if (opts.json) { process.stdout.write(`${renderJson(reviewed)}\n`); return anySelectable ? 0 : 2 }
+  const diskBefore = await freeBytes(home)
   if (opts.dryRun || !anySelectable) {
-    process.stdout.write(`${renderReport(reviewed, { color, home, hidden })}\n`)
+    process.stdout.write(`${renderReport(reviewed, { color, home, hidden, ...(diskBefore !== null ? { diskFree: diskBefore } : {}) })}\n`)
     if (anySelectable) process.stdout.write('\nrun `purge` to pick what to delete\n')
     else process.stdout.write('\nnothing here is reclaimable — the rows above are for review only\n')
     return anySelectable ? 0 : 2
@@ -288,7 +303,10 @@ async function main(argv: string[]): Promise<number> {
       process.stderr.write('purge: not a terminal — use --yes or --dry-run\n')
       return 1
     }
-    const picked = await review(reviewed, hidden, { mascot: wantsMascot(process.stdout, config.mascot) })
+    const picked = await review(reviewed, hidden, {
+      mascot: wantsMascot(process.stdout, config.mascot),
+      ...(diskBefore !== null ? { diskFree: diskBefore } : {}),
+    })
     if (picked === null) { process.stdout.write('\ncancelled. nothing deleted.\n'); return 0 }
     chosen = picked
   }
@@ -334,7 +352,12 @@ async function main(argv: string[]): Promise<number> {
   // The star line shows on a user's first three runs. Only on a terminal:
   // a log file or a pipe is not a person.
   const runCount = color ? (await readManifests(runsDir)).length : undefined
-  process.stdout.write(`${renderSummary(manifest, { color, home, ...(runCount !== undefined ? { runCount } : {}) })}\n`)
+  const diskAfter = await freeBytes(home)
+  process.stdout.write(`${renderSummary(manifest, {
+    color, home,
+    ...(runCount !== undefined ? { runCount } : {}),
+    ...(diskBefore !== null && diskAfter !== null ? { disk: { before: diskBefore, after: diskAfter } } : {}),
+  })}\n`)
 
   if (abort.signal.aborted) {
     process.stdout.write(`interrupted — ${manifest.items.length} of ${wanted.length} item(s) were deleted before Ctrl+C.\n`)

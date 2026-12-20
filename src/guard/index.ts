@@ -9,10 +9,11 @@ import { dangerGuard } from './danger.ts'
 import { fragileGuard } from './fragile.ts'
 import { unknownSizeGuard } from './unknown-size.ts'
 import { gitGuard, annotateGitStatus } from './git.ts'
+import { unclaimedGuard } from './unclaimed.ts'
 
 /** Cheap, path-only guards run first so the expensive ones see fewer candidates. */
 const GUARDS: Guard[] = [
-  homeGuard, keepGuard, dangerGuard, syncRootsGuard, fragileGuard, unknownSizeGuard, symlinkGuard, volumeGuard, gitGuard,
+  homeGuard, keepGuard, unclaimedGuard, dangerGuard, syncRootsGuard, fragileGuard, unknownSizeGuard, symlinkGuard, volumeGuard, gitGuard,
 ]
 
 /**

@@ -25,6 +25,8 @@ const HEAVY_LOSS: Array<[string, string]> = [
   ['Android system images', 'emulators stop booting until re-downloaded via SDK Manager'],
   ['Ollama models', 'every model must be pulled again — tens of GB'],
   ['LM Studio models', 'every model must be downloaded again — tens of GB'],
+  ['Toolchain', 'projects built on it break until it is installed again'],
+  ['Installer', 'a file you downloaded — gone unless you download it again'],
   ['OrbStack data', 'destroys all OrbStack containers, images & machines — quit OrbStack first'],
 ]
 

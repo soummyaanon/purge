@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { PathScanner, RawCandidate } from './scanner.ts'
+import { exists } from '../util/exists.ts'
 import { PKG_CACHE_PATHS } from './pkg-cache.ts'
 
 /**
@@ -13,6 +14,14 @@ import { PKG_CACHE_PATHS } from './pkg-cache.ts'
 const ROOTS: Array<[string, (name: string) => string]> = [
   ['Library/Caches', (n) => n],
   ['.cache', (n) => `.cache/${n}`],
+]
+
+/**
+ * Regenerable downloads that sit outside the cache roots. Home-relative
+ * path → label.
+ */
+const EXTRA: Array<[string, string]> = [
+  ['Library/Application Support/com.apple.wallpaper/aerials/videos', 'Aerial wallpaper videos'],
 ]
 
 export const sysCachesScanner: PathScanner = {
@@ -36,6 +45,10 @@ export const sysCachesScanner: PathScanner = {
         if (claimed.has(full)) continue
         out.push({ path: full, label: labelOf(e.name), group: 'caches' })
       }
+    }
+    for (const [rel, label] of EXTRA) {
+      const full = path.join(ctx.home, rel)
+      if (await exists(full)) out.push({ path: full, label, group: 'caches' })
     }
     return out
   },

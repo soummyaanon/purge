@@ -20,9 +20,15 @@ export async function diskUsageBytes(target: string): Promise<number> {
  * read (EPERM/EACCES, e.g. a TCC-protected folder without Full Disk Access).
  * Its bytes are then a lie of 0, so callers show "unknown" instead. Only the
  * root counts: an unreadable subdirectory just under-counts a readable tree.
+ *
+ * Absolute paths in `skip` are left out, subtree and all, without being
+ * read: what remains of a folder once the parts already counted elsewhere
+ * are set aside.
  */
-export async function diskUsage(target: string): Promise<{ bytes: number; unreadable: boolean }> {
-  return await measure(target, true)
+export async function diskUsage(
+  target: string, skip?: ReadonlySet<string>,
+): Promise<{ bytes: number; unreadable: boolean }> {
+  return await measure(target, true, skip)
 }
 
 /**
@@ -64,7 +70,10 @@ async function limited<T>(op: () => Promise<T>): Promise<T> {
   }
 }
 
-async function measure(target: string, isRoot: boolean): Promise<{ bytes: number; unreadable: boolean }> {
+async function measure(
+  target: string, isRoot: boolean, skip?: ReadonlySet<string>,
+): Promise<{ bytes: number; unreadable: boolean }> {
+  if (!isRoot && skip?.has(target) === true) return { bytes: 0, unreadable: false }
   let st
   try {
     st = await limited(() => fs.lstat(target))
@@ -92,7 +101,7 @@ async function measure(target: string, isRoot: boolean): Promise<{ bytes: number
   let next = 0
   async function lane() {
     for (let i = next++; i < names.length; i = next++) {
-      const child = await measure(path.join(target, names[i] as string), false)
+      const child = await measure(path.join(target, names[i] as string), false, skip)
       total += child.bytes
     }
   }

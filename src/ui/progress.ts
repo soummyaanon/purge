@@ -1,4 +1,5 @@
 import { formatBytes } from '../util/bytes.ts'
+import type { ScanStage } from '../scan/index.ts'
 
 /**
  * Live-progress rendering. Everything here is a pure string function so it
@@ -34,16 +35,32 @@ export function barLine(done: number, total: number, width: number): string {
   return '█'.repeat(filled) + '░'.repeat(width - filled)
 }
 
-/** The scan status without a spinner, for when the mascot is the liveness signal. */
-export function scanText(sized: number, bytes: number, color = false): string {
-  if (!color) return `scanning  ${sized} sized · ${formatBytes(bytes)} found`
-  return `${fg(INK.gray, 'scanning')}  ` +
-    `${fg(INK.blue, `${sized} sized`)}${fg(INK.dim, ' · ')}${fg(INK.cyan, `${formatBytes(bytes)} found`)}`
+/**
+ * The scan status without a spinner, for when the mascot is the liveness
+ * signal. With a `stage` it says what the scan is doing — the walk and the
+ * probes have nothing to count yet, and "0 sized · 0 B found" for the first
+ * seconds read as a hang.
+ */
+export function scanText(sized: number, bytes: number, color = false, stage?: ScanStage): string {
+  const ink = (code: string, s: string) => (color ? fg(code, s) : s)
+  const found = ink(INK.cyan, `${formatBytes(bytes)} found`)
+  const sep = ink(INK.dim, ' · ')
+  let rest: string
+  switch (stage?.name) {
+    case 'walk': rest = ink(INK.blue, 'walking your project folders'); break
+    case 'probe': rest = ink(INK.blue, 'checking known junk spots'); break
+    case 'rest': rest = `${ink(INK.blue, 'measuring what is left')}${sep}${found}`; break
+    default: {
+      const count = stage?.total !== undefined ? `${sized}/${stage.total} sized` : `${sized} sized`
+      rest = `${ink(INK.blue, count)}${sep}${found}`
+    }
+  }
+  return `${ink(INK.gray, 'scanning')}  ${rest}`
 }
 
-export function scanLine(tick: number, sized: number, bytes: number, color = false): string {
+export function scanLine(tick: number, sized: number, bytes: number, color = false, stage?: ScanStage): string {
   const spinner = color ? fg(INK.brightCyan, spinnerFrame(tick)) : spinnerFrame(tick)
-  return `${spinner} ${scanText(sized, bytes, color)}`
+  return `${spinner} ${scanText(sized, bytes, color, stage)}`
 }
 
 export function reapLine(freedBytes: number, totalBytes: number, color = false): string {

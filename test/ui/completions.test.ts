@@ -80,7 +80,7 @@ test('bash script parses and completes flags and positionals', { skip: !has('bas
   `], { encoding: 'utf8' }).stdout.trim()
   assert.equal(drive('--st'), '--stale-days')
   assert.equal(drive('cl'), 'claude')
-  assert.equal(drive('un'), 'undo')
+  assert.equal(drive('und'), 'undo')
 })
 
 test('zsh script parses, and autoloaded from fpath registers and runs for both binaries', { skip: !has('zsh') }, async () => {
@@ -207,7 +207,7 @@ test('bash offers nothing for the value of --stale-days and --min-size', { skip:
   assert.equal(drive("purge builds --min-size ''", 3), '[]')
   assert.equal(drive('purge --min-size b', 2), '[]')
   // After the value, completion resumes normally.
-  assert.equal(drive('purge --min-size 5 un', 3), '[undo]')
+  assert.equal(drive('purge --min-size 5 und', 3), '[undo]')
 })
 
 test('zsh offers nothing for the value of --stale-days and --min-size', { skip: !has('zsh') }, async () => {

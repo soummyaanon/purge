@@ -43,16 +43,17 @@ sized, and deletes only what you leave checked.
 
 | Group | What |
 |---|---|
-| `builds` | `.next`, `.turbo`, `.nuxt`, `.angular`, `.terraform`, `.dart_tool`, `.gradle`, `.tox`, python venvs, cargo `target`, idle `node_modules`; `dist`/`build`/`target` beside a JS, Flutter, Gradle, CMake, Maven or sbt manifest |
-| `pkg` | npm, npx, pnpm, bun, yarn, go, maven, cocoapods, pub, conda, nuget, composer, playwright, electron, homebrew, gradle caches |
-| `xcode` | DerivedData, device support, simulator caches, SwiftUI previews; one row per simulator whose runtime is no longer installed (these can never boot — pre-checked) |
-| `caches` | every app's folder in `~/Library/Caches` and `~/.cache`; the Chromium caches of every Electron app (Slack, Discord, Notion, Figma, Postman, ...); auto-discovered `cache`/`tmp`/`logs` dirs inside any hidden `~/.tool` folder — even tools purge has never heard of |
-| `browsers` | GPU and service worker caches, on-device AI models |
-| `editors` | Cursor, VS Code, Windsurf, Zed caches |
-| `agents` | Claude, Codex, Cursor, Gemini, Copilot, opencode, aider — caches, logs, scratchpads |
+| `builds` | `.next`, `.turbo`, `.nuxt`, `.angular`, `.terraform`, `.dart_tool`, `.gradle`, `.tox`, `.expo`, `.swc`, `storybook-static`, python venvs, cargo `target`, idle `node_modules`; `dist`/`build`/`target`/`coverage`/`.output` beside a JS, Flutter, Gradle, CMake, Maven or sbt manifest; `Pods` beside a `Podfile`, `.build` beside a `Package.swift`, `zig-out`, `_build` |
+| `pkg` | npm, npx, pnpm, bun, yarn, go, maven, cocoapods, pub, conda, nuget, composer, playwright, electron, homebrew, gradle caches; cargo git checkouts and unpacked crate sources; nvm, pyenv, rbenv downloads; kubectl and Terraform plugin caches; unpacked single-file .NET apps in `~/.net` (unchecked — the app may be running from them) |
+| `xcode` | DerivedData, device support, simulator caches, SwiftUI previews, the documentation cache, test and playground simulator clones; one row per simulator whose runtime is no longer installed (these can never boot — pre-checked) |
+| `caches` | every app's folder in `~/Library/Caches` and `~/.cache`; the Chromium caches of every Electron app (Slack, Discord, Notion, Figma, Postman, ...); auto-discovered `cache`/`tmp`/`logs` dirs inside any hidden `~/.tool` folder — even tools purge has never heard of; downloaded aerial wallpaper videos (unchecked) |
+| `browsers` | GPU and service worker caches, per-site `CacheStorage`, extension and component download caches, on-device AI models — Chrome (stable, Beta, Canary), Chromium, Brave, Edge, Arc, Vivaldi, Comet |
+| `editors` | Cursor, VS Code, Windsurf, Zed caches; extension versions the editor has already replaced (the ones it lists in `extensions/.obsolete`); state kept for a workspace whose folder is gone (unchecked) |
+| `agents` | Claude, Codex, Cursor, Gemini, Copilot, opencode, aider — caches, logs, scratchpads; Claude Code versions older than the one in use |
 | `logs` | per-app folders in `~/Library/Logs` |
 | `orphans` | app data whose app is gone — unchecked, opt in per row |
-| `heavy` | iOS backups, `~/.Trash`, `Docker.raw`, OrbStack, one row per iOS simulator that can still boot (its apps and data — including ones simctl marks unavailable for another reason, with that reason shown), Android emulators and system images, Ollama and LM Studio models — unchecked, opt in per row |
+| `heavy` | iOS backups, `~/.Trash`, `Docker.raw`, OrbStack, one row per iOS simulator that can still boot (its apps and data — including ones simctl marks unavailable for another reason, with that reason shown), Android emulators and system images, Ollama and LM Studio models, one row per Rust / uv / pyenv / nvm toolchain, `.dmg`/`.pkg`/`.iso`/`.xip` installers in `~/Downloads` — unchecked, opt in per row |
+| `unclaimed` | folders in `~/Library/Application Support`, `~/Library/Containers` and hidden `~/.tool` directories with 100 MB or more that no group above accounts for — shown so the space is not a mystery, **never selectable, never deleted** |
 
 Narrow it: `purge builds xcode`
 
@@ -98,7 +99,9 @@ Full-keyboard, zero-dependency TUI:
 | `←`/`→` `h`/`l` | fold / unfold a group |
 | `/` | live-filter by path (`esc` clears) |
 | `a` | select all / none (respects the filter) |
+| `s` | sort rows by size or by path |
 | `g` / `G` | jump to top / bottom |
+| `page up` / `page down` | move ten rows |
 | `enter` | delete what's checked — if a filter is hiding checked rows, the first `enter` reveals them instead |
 | `q` | leave without touching anything |
 
@@ -111,7 +114,10 @@ purge will **never**:
   always shown unchecked with a warning
 - follow or delete a symlink
 - touch a file on an external or network volume
-- delete agent configs, credentials, installed extensions, editor settings,
+- delete anything in the `unclaimed` group — purge measured those folders
+  and knows nothing else about them, so they can never be checked
+- delete agent configs, credentials, installed extensions (only a version
+  the editor itself has marked as replaced is offered), editor settings,
   browser profiles, passwords, bookmarks, history, Electron app storage
   (`Local Storage`, `IndexedDB`, `Session Storage`), or Xcode Archives
 - pre-check, bulk-select, or `--yes`-delete anything in the `orphans` or

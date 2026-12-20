@@ -192,6 +192,8 @@ test('every new heavy row gets a warning that names its specific loss', async ()
     ['Ollama models', /pull/],
     ['LM Studio models', /download/],
     ['OrbStack data', /containers/],
+    ['Toolchain Rust stable-aarch64-apple-darwin', /installed again/],
+    ['Installer App.dmg', /download it again/],
   ]
   for (const [label, rx] of cases) {
     const v = await dangerGuard.check(cand('/Users/x/whatever', { group: 'heavy', label }), ctx)
@@ -205,4 +207,21 @@ test('downgrades a row purge could not size, and allows a sized one', async () =
   assert.equal(v.action, 'downgrade')
   assert.equal(v.action === 'downgrade' ? v.warning : '', 'size unknown — purge cannot see inside')
   assert.equal((await unknownSizeGuard.check(cand('/Users/x/p/.next'), ctx)).action, 'allow')
+})
+
+test('the deeper sources that are not plainly regenerable arrive unchecked with their reason', async () => {
+  const cases: Array<[string, RegExp]> = [
+    ['/Users/x/Library/Application Support/Comet/Default/WebStorage/61/CacheStorage', /offline app data/],
+    ['/Users/x/Library/Application Support/Cursor/User/workspaceStorage/abc123', /chat history/],
+    ['/Users/x/.net/azmcp', /quit the app first/],
+    ['/Users/x/Library/Application Support/com.apple.wallpaper/aerials/videos', /still image/],
+  ]
+  for (const [p, rx] of cases) {
+    const v = await fragileGuard.check(cand(p), ctx)
+    assert.equal(v.action, 'downgrade', p)
+    assert.match(v.action === 'downgrade' ? v.warning : '', rx, p)
+  }
+  // The site's own database beside the cache is not a candidate at all, and
+  // the guard must not be what makes it look safe.
+  assert.equal((await fragileGuard.check(cand('/Users/x/.network/cache'), ctx)).action, 'allow')
 })

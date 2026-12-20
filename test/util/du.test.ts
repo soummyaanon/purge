@@ -115,3 +115,15 @@ test('a directory chain deeper than the in-flight cap does not deadlock', { time
   const results = await Promise.all(Array.from({ length: 8 }, () => diskUsageBytes(dir)))
   assert.deepEqual(results, Array(8).fill(expected))
 })
+
+test('skipped subtrees are left out of the total', async () => {
+  const dir = await fixture()
+  await fs.mkdir(path.join(dir, 'keep'))
+  await fs.mkdir(path.join(dir, 'counted-elsewhere', 'deep'), { recursive: true })
+  await fs.writeFile(path.join(dir, 'keep', 'a.bin'), Buffer.alloc(200_000, 1))
+  await fs.writeFile(path.join(dir, 'counted-elsewhere', 'deep', 'b.bin'), Buffer.alloc(400_000, 1))
+  const all = (await diskUsage(dir)).bytes
+  const rest = (await diskUsage(dir, new Set([path.join(dir, 'counted-elsewhere')]))).bytes
+  assert.ok(all >= 600_000, `fixture not on disk: ${all}`)
+  assert.ok(rest >= 200_000 && rest < 400_000, `skip was not honoured: ${rest}`)
+})

@@ -69,3 +69,23 @@ test('claims a project .cache only beside a package.json', async () => {
   assert.ok(await buildsScanner.inspect(visit('/Users/x/proj/.cache', { parentEntries: ['package.json'] }), ctx))
   assert.equal(await buildsScanner.inspect(visit('/Users/x/proj/.cache', { parentEntries: ['notes.md'] }), ctx), null)
 })
+
+test('claims the newer unambiguous output directories', async () => {
+  for (const name of ['.swc', '.expo', '.nyc_output', 'storybook-static', '.zig-cache', 'DerivedData']) {
+    const got = await buildsScanner.inspect(visit(`/Users/x/proj/${name}`), ctx)
+    assert.ok(got, `${name} was not claimed`)
+  }
+})
+
+test('claims Pods, .build, coverage and _build only beside their manifest', async () => {
+  const pairs: Array<[string, string]> = [
+    ['Pods', 'Podfile'], ['.build', 'Package.swift'], ['coverage', 'package.json'],
+    ['.output', 'package.json'], ['zig-out', 'build.zig'], ['_build', 'mix.exs'],
+  ]
+  for (const [dir, manifest] of pairs) {
+    const beside = await buildsScanner.inspect(visit(`/Users/x/proj/${dir}`, { parentEntries: [manifest, dir] }), ctx)
+    assert.ok(beside, `${dir} beside ${manifest} was not claimed`)
+    const alone = await buildsScanner.inspect(visit(`/Users/x/notes/${dir}`, { parentEntries: ['README.md', dir] }), ctx)
+    assert.equal(alone, null, `${dir} was claimed with no manifest beside it`)
+  }
+})

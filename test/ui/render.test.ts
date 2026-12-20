@@ -141,3 +141,55 @@ test('json flags rows with an unknown size', () => {
   assert.equal(parsed.items[0].sizeUnknown, true)
   assert.equal(parsed.items[1].sizeUnknown, false)
 })
+
+import { shareBar } from '../../src/ui/render.ts'
+
+test('report ends with a per-group summary when there is more than one group', () => {
+  const out = renderReport([
+    item(),
+    item({ group: 'pkg', label: 'npm cache', path: '/Users/x/.npm/_cacache', bytes: 590_558_003 }),
+  ], NO_COLOR)
+  const summary = out.slice(out.indexOf('SUMMARY'))
+  assert.match(summary, /BUILD ARTIFACTS\s+█{20}\s+1\.1 GB\s+1 item/)
+  assert.match(summary, /PACKAGE CACHES\s+█{10}░{10}\s+563 MB\s+1 item/)
+})
+
+test('a single-group report has no summary block', () => {
+  assert.doesNotMatch(renderReport([item(), item({ path: '/Users/x/b/.next' })], NO_COLOR), /SUMMARY/)
+})
+
+test('the summary bar separates pre-checked bytes from opt-in bytes', () => {
+  assert.deepEqual(shareBar(50, 100, 100, 10), { on: '█████', opt: '▒▒▒▒▒', off: '' })
+  assert.deepEqual(shareBar(0, 50, 100, 10), { on: '', opt: '▒▒▒▒▒', off: '░░░░░' })
+  assert.deepEqual(shareBar(0, 0, 100, 10), { on: '', opt: '', off: '░'.repeat(10) })
+  // A tiny group still shows one cell rather than reading as empty.
+  assert.equal(shareBar(1, 1, 1000, 10).off.length, 9)
+})
+
+test('report states found-vs-pre-checked and the disk before and after', () => {
+  const out = renderReport([
+    item(),
+    item({ group: 'heavy', label: '.Trash', path: '/Users/x/.Trash', bytes: 1024 ** 3, selected: false, dangerous: true, warnings: ['x'] }),
+  ], { ...NO_COLOR, diskFree: 10 * 1024 ** 3 })
+  assert.match(out, /reclaimable: 1\.1 GB {2}pre-checked, of 2\.1 GB found/)
+  assert.match(out, /disk: 10\.0 GB free now → 11\.1 GB after/)
+})
+
+test('unclaimed rows are listed but never counted as found or given a bar', () => {
+  const out = renderReport([
+    item(),
+    item({ group: 'pkg', label: 'npm cache', path: '/Users/x/.npm/_cacache', bytes: 1024 ** 3 }),
+    item({ group: 'unclaimed', label: '.newtool', path: '/Users/x/.newtool', bytes: 50 * 1024 ** 3,
+           selected: false, selectable: false, warnings: ['shown for its size only'] }),
+  ], NO_COLOR)
+  assert.match(out, /NOT KNOWN TO PURGE {2}50\.0 GB/)
+  assert.match(out, /\[-\].+~\/\.newtool/)
+  assert.doesNotMatch(out.slice(out.indexOf('SUMMARY')), /NOT KNOWN TO PURGE/)
+  assert.doesNotMatch(out, /of 5\d\.\d GB found/)
+})
+
+test('summary shows the disk before and after, except for a trash run', () => {
+  const disk = { before: 10 * 1024 ** 3, after: 16 * 1024 ** 3 }
+  assert.match(renderSummary(freed(6 * 1024 ** 3), { ...NO_COLOR, disk }), /disk free: 10\.0 GB → 16\.0 GB/)
+  assert.doesNotMatch(renderSummary({ ...freed(6 * 1024 ** 3), mode: 'trash' }, { ...NO_COLOR, disk }), /disk free/)
+})

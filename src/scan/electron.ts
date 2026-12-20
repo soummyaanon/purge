@@ -23,7 +23,8 @@ import { subdirNames } from './enumerate.ts'
 const OWNED: ReadonlySet<string> = new Set([
   'Code', 'Code - Insiders', 'Cursor', 'Windsurf', 'VSCodium', 'Zed',   // editors
   'Claude',                                                              // agents
-  'Google', 'Comet', 'BraveSoftware', 'Microsoft Edge', 'Arc',           // browsers
+  'Google', 'Comet', 'BraveSoftware', 'Microsoft Edge', 'Arc',
+  'Chromium', 'Vivaldi',                                                 // browsers
   'MobileSync',                                                          // heavy
 ])
 

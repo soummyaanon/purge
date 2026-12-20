@@ -12,7 +12,14 @@ const TARGETS: Array<[string, string, string | undefined]> = [
   ['Library/Developer/Xcode/DerivedData', 'Xcode DerivedData', undefined],
   ['Library/Developer/Xcode/iOS DeviceSupport', 'iOS DeviceSupport', 'needs that exact device + iOS build to rebuild'],
   ['Library/Developer/Xcode/watchOS DeviceSupport', 'watchOS DeviceSupport', 'needs that exact device + OS build to rebuild'],
+  ['Library/Developer/Xcode/tvOS DeviceSupport', 'tvOS DeviceSupport', 'needs that exact device + OS build to rebuild'],
+  ['Library/Developer/Xcode/visionOS DeviceSupport', 'visionOS DeviceSupport', 'needs that exact device + OS build to rebuild'],
   ['Library/Developer/CoreSimulator/Caches', 'Simulator caches', undefined],
+  ['Library/Developer/Xcode/DocumentationCache', 'Xcode documentation cache', undefined],
+  // Simulator clones Xcode makes for parallel tests and for playgrounds.
+  // Both are created again by the next test run or playground.
+  ['Library/Developer/XCTestDevices', 'Xcode test simulators', undefined],
+  ['Library/Developer/XCPGDevices', 'Xcode playground simulators', undefined],
   // The simulators SwiftUI previews boot. Rebuilt the next time a canvas opens.
   ['Library/Developer/Xcode/UserData/Previews', 'Xcode Previews', undefined],
 ]
