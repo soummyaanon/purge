@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semver](https://semver.org).
 
-## [0.10.0] - 2026-11-21
+## [0.10.0] - 2026-12-20
 
 ### Added
 - `purge completions zsh|bash|fish` prints a completion script for `purge`
@@ -25,10 +25,56 @@ All notable changes to this project are documented here. The format follows
   that simctl does not list appears in `heavy` as
   `Simulator <UDID> (not listed by simctl)`. Without Xcode's
   `CoreSimulator/Devices`, the single `Simulator devices` row remains. (#8)
+- A new `unclaimed` group: folders in `~/Library/Application Support`,
+  `~/Library/Containers`, `~/Library/Group Containers` and hidden `~/.tool`
+  directories where 100 MB or more is accounted for by no other group.
+  Rows are report-only — sized and listed, never selectable, never
+  deleted. Credential folders (`.ssh`, `.gnupg`, `.aws`, `.kube`,
+  `.docker`, `.config`) are never measured.
+- `editors`: extension versions the editor has already replaced, taken
+  only from its own `extensions/.obsolete` list (Cursor, VS Code, VS Code
+  Insiders, Windsurf, VSCodium); and `User/workspaceStorage` entries whose
+  folder under home no longer exists (unchecked).
+- `agents`: Claude Code binaries in `~/.local/share/claude/versions` older
+  than the one `~/.local/bin/claude` points at. The linked version and the
+  newest are always kept; with no link, none is offered.
+- `heavy`: one row per installed Rust (rustup), uv Python, pyenv Python and
+  nvm Node toolchain, and `.dmg`/`.pkg`/`.iso`/`.xip` files in
+  `~/Downloads`. Unchecked, like every heavy row.
+- `browsers`: Chrome Beta and Canary, Chromium and Vivaldi; extension and
+  component download caches; the Dawn shader caches; per-site
+  `WebStorage/<n>/CacheStorage` (unchecked — the `IndexedDB` beside it is
+  never touched).
+- `pkg`: npm logs, the old `~/.pnpm-store`, Gradle wrapper downloads, cargo
+  git checkouts and registry sources, nvm/pyenv/rbenv downloads, Bundler,
+  Ivy, Terraform plugin and kubectl caches, and unpacked single-file .NET
+  apps under `~/.net` (unchecked).
+- `builds`: `.swc`, `.rollup.cache`, `.expo`, `.nyc_output`,
+  `storybook-static`, `.zig-cache`, `.stack-work`, `dist-newstyle`,
+  `.ipynb_checkpoints`, `.cxx`, `DerivedData`; and beside their manifest
+  `.output`, `coverage`, `.build`, `Pods`, `zig-out`, `_build`.
+- `xcode`: tvOS and visionOS device support, the documentation cache, and
+  the simulator clones Xcode makes for tests and playgrounds.
+- `caches`: downloaded aerial wallpaper videos (unchecked).
+- The report ends with a per-group summary — a bar showing pre-checked
+  against opt-in bytes — and says how much was found in total and what
+  free disk space would be after.
+- Review screen: `s` sorts rows by size or path, `page up`/`page down`
+  move ten rows, a partly checked group shows how much of it is checked,
+  and the footer shows free disk space now and after.
+- The run summary shows free disk space before and after.
+- The scan status says what it is doing (walking projects, checking known
+  paths, `17/350 sized`) instead of `0 sized · 0 B found`.
 
 ### Changed
 - Sizing a large tree is concurrent: a full scan is about 20% faster and a
   single large tree about 3x on the maintainer's Mac. (#6)
+- The walk no longer enters `~/.nvm`, `~/.pyenv`, `~/.rbenv`, `~/.asdf`,
+  `~/.cargo/git` or `~/.net`: a `build/` or `dist/` in there belongs to an
+  installed runtime or a dependency.
+- The review screen's key hint is shorter to make room for `s sort`; `tab`
+  and `g`/`G` still work.
+- The scheduled check does not measure the `unclaimed` group.
 
 ### Fixed
 - Rows purge cannot size, such as `~/.Trash` without Full Disk Access, now
